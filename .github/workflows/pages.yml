@@ -33,3 +33,29 @@ jobs:
           path: out
       - id: deploy
         uses: actions/deploy-pages@v4
+
+      - name: Verify live dashboard and Next.js assets
+        env:
+          SITE_URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          set -eu
+          for attempt in {1..12}; do
+            if curl -fsSL --max-time 15 "${SITE_URL}?build=${GITHUB_SHA}&check=$attempt" -o /tmp/home &&
+              grep -q 'Review queue' /tmp/home &&
+              grep -q 'New review' /tmp/home &&
+              grep -q '/V6-Portfolio-360/_next/static/' /tmp/home; then
+              python - <<'PY'
+          import os, re, urllib.request, urllib.parse
+          paths = set(re.findall(r'(?:src|href)="([^"]+/_next/static/[^"]+\.(?:css|js))"', open('/tmp/home').read()))
+          assert paths, 'Missing dashboard assets'
+          for path in paths:
+              with urllib.request.urlopen(urllib.parse.urljoin(os.environ['SITE_URL'],path), timeout=15) as r:
+                  assert r.status == 200 and 'html' not in r.headers.get_content_type(), path
+          print('Verified live Review queue, New review and',len(paths),'assets')
+          PY
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Dashboard missing. Check Settings > Pages > Source > GitHub Actions."
+          exit 1
