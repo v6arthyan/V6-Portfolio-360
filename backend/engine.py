@@ -157,7 +157,18 @@ def cas(raw, password):
                         abs(t.amount) * (-1 if typ.startswith("PURCHASE") else 1),
                     )
                 )
+            transactions = [
+                {"date": str(t.date), "type": t.type.value,
+                 "amount": str(t.amount) if t.amount is not None else None,
+                 "units": str(t.units) if t.units is not None else None,
+                 "nav": str(t.nav) if t.nav is not None else None,
+                 "balance": str(t.balance) if t.balance is not None else None}
+                for t in s.transactions
+            ]
             yield dict(
+                transactions=transactions,
+                opening_units=str(s.open),
+                reported_cost=str(v.cost) if v.cost is not None else None,
                 pan=f.PAN,
                 folio=f.folio,
                 isin=s.isin,
@@ -222,6 +233,7 @@ def analyse(rows, pan, *, allow_unknown=False):
                 value=str(v),
                 xirr_pct=rate,
                 flows=flows,
+                **({k:r[k] for k in ("transactions","opening_units","reported_cost")} if "transactions" in r else {}),
             )
         )
     require(

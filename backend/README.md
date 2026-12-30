@@ -105,3 +105,48 @@ until their source modules are implemented.
 Validated live feeds locally (29-Dec-2026 NAV batch): 14,573 MF and 169 SIF
 records, including legacy zero and missing identifier records. Automated tests
 use only fictional source rows. Data and client files are not in Git.
+
+## M06 — Holdings, valuation and cash flow engine
+
+M06 preserves the original statement NAV and valuation per folio and plan.
+It creates consolidated exposure groups from matched AMFI scheme/AMC/product
+identities; unmatched statement-name groups are clearly provisional. It never
+averages Direct and Regular prices. Selected NAV revaluation is indicative
+on original units and is visible as a portfolio total only with full pricing
+coverage. Mint valuation summaries do not supply exact units or transaction
+lots, so their purchase value, gain, CAGR and reported lifetime XIRR remain
+source fields rather than calculated FIFO or XIRR.
+
+Detailed CAS imports now persist transaction dates, types, reported amounts,
+units, NAV and balances inside encrypted review records. Unit balance and
+closing-lot checks govern FIFO gain coverage. The engine retains remaining
+lot quantities and reported-amount cost. FIFO realised gain covers supported
+redemptions and switch-outs; unrealised gain uses statement-date values.
+RTA-reported cost is kept independently and a difference over INR 1 prompts
+verification. Separately reported stamp duty, STT and TDS are listed without
+adding them again to cash flows. Charges and tax-cost rules need verification
+before tax reporting. Transfers/mergers/segregations and other unsupported
+events, nonzero openings, invalid dates/signs or balance differences withhold
+FIFO totals. No tax calculation is provided in this module.
+
+Unique equal-amount, same-day switch-in/out pairs between different holdings
+are internal transfers for the supplied statement. Missing or ambiguous
+switch counterparts or incomplete ledgers suppress portfolio external flow
+series, net contributions and calculated XIRR. Holding-level XIRR includes
+switch cash flows and uses reported transaction amounts; dividends reinvested
+or bonus units are not external cash. XIRR uses Actual/365 and only conventional
+single-sign-change cash flows within the supported root range. It may be
+unavailable for other histories. The scope is the supplied statement, not an
+assertion of completeness across an investor's entire financial history.
+Recorded SIP months and gaps describe only observed transaction history;
+they do not establish that a scheduled SIP was missed.
+
+Existing reviews lack the newly captured detailed transaction ledgers.
+Import a new CAS export to calculate the new ledger metrics (identical raw files remain duplicate-protected); historical
+finalised reviews are not modified. Private UI displays scheme exposure,
+coverage, gains, reported cost differences, charges, FIFO lots and SIP history.
+Review calculations are stored with a method version. Automated tests use only
+synthetic transaction values. Sample CAS validation: all 24 supplied holdings
+reconciled, and the engine correctly withheld portfolio XIRR with 53 unmatched
+switch-ins. M07 will add benchmark and risk metrics; capital gains tax and
+exit loads are separate future modules.

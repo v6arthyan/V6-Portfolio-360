@@ -12,6 +12,7 @@ from google.auth.transport.requests import Request
 from pydantic import BaseModel, Field
 from engine import import_snapshot
 import market
+import valuation
 
 app = FastAPI(title="V6 Portfolio 360", redoc_url=None)
 cipher = Fernet(os.environ["V6_KEY"])
@@ -247,6 +248,14 @@ def upload(
     rid = secrets.token_hex(12)
     data.update(source=source, notes="", actions=[])
     try:
+        data["valuation"]=valuation.compute(data)
+    except (ValueError,ArithmeticError):
+        raise HTTPException(422,"Transaction valuation could not be reconciled") from None
+    if source=="CAS":
+        for pos,ledger in zip(data["positions"],data["valuation"]["holdings"]):
+            if "transactions" in pos:
+                pos["xirr_pct"]=ledger["holding_xirr_pct"]
+    try:
         db.execute(
             "INSERT INTO reviews(id,client,fingerprint,status,version,data) VALUES(?,?,?,'draft',1,?)",
             (rid, cid, digest(raw), seal(data)),
@@ -274,9 +283,12 @@ def history(cid: str, ctx=Depends(session)):
 def report(rid: str, ctx=Depends(session)):
     row = review(ctx, rid)
     log(ctx, "report.read", rid)
-    return dict(
-        id=rid, version=row["version"], status=row["status"], **read(row["data"])
-    )
+    data=read(row["data"])
+    # Existing reviews predate captured transaction ledgers. Do not manufacture
+    # FIFO lots or write changes into their final snapshots.
+    if "valuation" not in data:
+        data["valuation"]=valuation.compute(data)
+    return dict(id=rid,version=row["version"],status=row["status"],**data)
 
 
 class Action(BaseModel):
@@ -469,9 +481,10 @@ def market_review(rid:str,selection:MarketSelection,ctx=Depends(session)):
             "matched":sum(p["status"]=="matched" for p in positions),"total_positions":len(positions),
             "benchmark":None,"notice":"Indicative valuation uses unchanged statement units. No transactions after statement date are assumed."}
     data["market"]=result
+    data["valuation"]=valuation.compute(data)
     db.execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
     log(ctx,"market.match",rid)
-    return {"market":result,"version":selection.version+1}
+    return {"market":result,"valuation":data["valuation"],"version":selection.version+1}
 
 @app.get("/market/search")
 def search_market(batch:int,q:str,ctx=Depends(session)):
@@ -510,7 +523,8 @@ def resolve_market(rid:str,p:MarketResolution,ctx=Depends(session)):
     match.update(index=p.index,scheme=position["scheme"],method="management_confirmed",reason=p.reason,confirmed_by=ctx[1]["email"])
     result["positions"][p.index]=match
     result["matched"]=sum(m["status"]=="matched" for m in result["positions"])
+    data["valuation"]=valuation.compute(data)
     db=ctx[0]
     db.execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
     log(ctx,"market.resolve",rid)
-    return {"market":result,"version":p.version+1}
+    return {"market":result,"valuation":data["valuation"],"version":p.version+1}

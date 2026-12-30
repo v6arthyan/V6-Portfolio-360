@@ -78,6 +78,8 @@ class Flow(unittest.TestCase):
             self.assertEqual(upload(raw).status_code, 422)
         result = upload(fixture).json()
         self.assertEqual(result["total"], "200")
+        self.assertEqual(result["valuation"]["scheme_groups"][0]["value"],"200.00")
+        self.assertIsNone(result["valuation"]["portfolio_xirr_pct"])
         self.assertEqual(upload(fixture).status_code, 409)
         url = "/reviews/" + result["id"]
         login("b")
@@ -97,6 +99,7 @@ class Flow(unittest.TestCase):
         a=client.post(url+"/market",json={"version":1,"target":"2024-01-01","batches":[batch]})
         self.assertEqual(a.status_code,200)
         self.assertEqual(a.json()["market"]["matched"],0)
+        self.assertIsNone(a.json()["valuation"]["indicative_valuation"]["portfolio_value"])
         self.assertEqual(client.post(url+"/market/resolve",json={"version":2,"index":0,"batch":batch,"code":"SIF-1","reason":"Fictional mapping"}).status_code,403)
         login("admin")
         self.assertEqual(client.post(url+"/market/resolve",json={"version":2,"index":0,"batch":batch,"code":"SIF-1","reason":"Fictional mapping"}).status_code,422)
@@ -121,6 +124,7 @@ class Flow(unittest.TestCase):
         login("admin")
         confirmed=client.post(su+"/market/resolve",json={"version":2,"index":0,"batch":batch,"code":"SIF-1","reason":"Synthetic source confirmation"})
         self.assertEqual(confirmed.status_code,200)
+        self.assertEqual(confirmed.json()["valuation"]["scheme_groups"][0]["identity"],"AMFI")
         match=confirmed.json()["market"]["positions"][0]
         self.assertEqual(match["method"],"management_confirmed")
         self.assertIsNone(match["indicative_value"])

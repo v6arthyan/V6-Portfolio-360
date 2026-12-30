@@ -28,6 +28,19 @@ type Investor = {
 type Action = { task: string; status: string };
 type NavBatch = {id:number;kind:"MF"|"SIF";received:string;min_date:string;max_date:string;rows:number;origin:string};
 type MarketResult = {batches:number[];target:string;holding_date:string;matched:number;total_positions:number;notice:string;positions:{index:number;scheme:string;status:string;name?:string;plan?:string;option?:string;nav?:string|null;nav_date?:string;indicative_value?:string|null}[]};
+type LedgerResult = {status:string;reasons:string[];remaining_cost:string|null;realised_gain:string|null;unrealised_gain:string|null;reported_cost?:string|null;cost_difference?:string|null;cost_review_required?:boolean;holding_xirr_pct:number|null;fifo_lots?:{date:string;units:string;cost:string}[]|null};
+type ValuationResult = {
+  as_of:string;statement_value:string;scheme_groups:{name:string;identity:string;value:string;weight_pct:number;plans:Record<string,string>;holdings:number[]}[];
+  holdings:LedgerResult[];ledger_coverage:{reconciled:number;total:number;value:string};
+  fifo_remaining_cost:string|null;realised_gain:string|null;unrealised_gain:string|null;cash_distributions:string|null;
+  net_external_contributions:string|null;portfolio_xirr_pct:number|null;matched_switch_pairs:number;unmatched_switch_entries:number|null;cost_review_count:number;
+  reported_charges:Record<string,string>;notes:string[];
+  recorded_purchases?:string|null;recorded_redemptions?:string|null;recorded_switch_in?:string|null;recorded_switch_out?:string|null;
+  external_flow_series:{date:string;amount:string}[]|null;
+  sip:{months:{month:string;amount:string}[];total:string|null;months_without_recorded_sip:string[];coverage:string};
+  indicative_valuation?:{as_of:string;covered_positions:number;total_positions:number;covered_value:string|null;portfolio_value:string|null;notice:string};
+};
+const rupees=(v:string|null|undefined)=>v==null?"Unavailable":"₹"+Number(v).toLocaleString("en-IN",{maximumFractionDigits:2});
 type Report = {
   id: string;
   as_of: string;
@@ -44,6 +57,7 @@ type Report = {
   warnings?: string[];
   reported_lifetime_xirr_pct?: string;
   market?: MarketResult;
+  valuation?: ValuationResult;
   positions: {
     scheme: string;
     plan: string;
@@ -326,6 +340,41 @@ export default function Internal() {
                       }}
                     />
                   </Table.ScrollContainer>
+                  {report.valuation&&<Stack gap="sm">
+                    <Paper withBorder p="md"><Stack gap="sm">
+                      <Title order={4}>Consolidated scheme exposure</Title>
+                      <Text size="sm" c="dimmed">Original statement date {report.valuation.as_of} · Direct and Regular values combined for exposure</Text>
+                      <Table.ScrollContainer minWidth={550}><Table data={{head:["Scheme","Current value","Weight","Plan allocation","Identity source"],body:report.valuation.scheme_groups.map(g=>[g.name,rupees(g.value),g.weight_pct+"%",Object.entries(g.plans).map(([k,v])=>k+" "+rupees(v)).join(" · "),g.identity])}}/></Table.ScrollContainer>
+                      {report.valuation.indicative_valuation&&<Text size="sm">Indicative total {rupees(report.valuation.indicative_valuation.portfolio_value)} · {report.valuation.indicative_valuation.covered_positions}/{report.valuation.indicative_valuation.total_positions} holdings priced · {report.valuation.indicative_valuation.as_of}. {report.valuation.indicative_valuation.notice}</Text>}
+                    </Stack></Paper>
+                    <Paper withBorder p="md"><Stack gap="sm">
+                      <Title order={4}>Cash flow & gain reconciliation</Title>
+                      <Text size="sm" c="dimmed">Reconciled transaction histories {report.valuation.ledger_coverage.reconciled}/{report.valuation.ledger_coverage.total} · Value covered {rupees(report.valuation.ledger_coverage.value)}</Text>
+                      <SimpleGrid cols={{base:2,sm:3}}>{([
+                        ["FIFO remaining cost",rupees(report.valuation.fifo_remaining_cost)],
+                        ["Realised gain",rupees(report.valuation.realised_gain)],
+                        ["Unrealised gain",rupees(report.valuation.unrealised_gain)],
+                        ["Cash distributions",rupees(report.valuation.cash_distributions)],
+                        ["Net external contributions",rupees(report.valuation.net_external_contributions)],
+                        ["Calculated XIRR",report.valuation.portfolio_xirr_pct==null?"Unavailable":report.valuation.portfolio_xirr_pct+"%"]
+                      ]).map(([k,v])=><Paper p="sm" bg="gray.0" key={k}><Text size="xs" c="dimmed">{k}</Text><Text fw={600}>{v}</Text></Paper>)}</SimpleGrid>
+                      <Text size="sm">Recorded purchases {rupees(report.valuation.recorded_purchases)} · Redemptions {rupees(report.valuation.recorded_redemptions)} · Switch in {rupees(report.valuation.recorded_switch_in)} · Switch out {rupees(report.valuation.recorded_switch_out)}</Text>
+                      {!!report.valuation.unmatched_switch_entries&&<Alert color="yellow">{report.valuation.unmatched_switch_entries} switch entries have no unique counterpart. Portfolio cash flow and calculated XIRR are unavailable.</Alert>}
+                      {!!report.valuation.cost_review_count&&<Alert color="yellow">{report.valuation.cost_review_count} holdings differ from the CAS-reported cost by more than ₹1. Verify cost before use.</Alert>}
+                      {report.valuation.notes.map(n=><Text key={n} size="xs" c="dimmed">{n}</Text>)}
+                      <details><summary>Holding reconciliation and FIFO lots</summary>
+                        <Table.ScrollContainer minWidth={750}><Table data={{head:["Holding","Status","Reported cost","FIFO cost","Cost difference","Realised gain","Unrealised gain","XIRR"],body:report.valuation.holdings.map((l,i)=>[report.positions[i]?.scheme,l.status+(l.reasons.length?" · "+l.reasons.join("; "):""),rupees(l.reported_cost),rupees(l.remaining_cost),rupees(l.cost_difference),rupees(l.realised_gain),rupees(l.unrealised_gain),l.holding_xirr_pct==null?"—":l.holding_xirr_pct+"%"])}}/></Table.ScrollContainer>
+                        {report.valuation.holdings.map((l,i)=>!!l.fifo_lots?.length&&<details key={i}><summary>{report.positions[i]?.scheme} · {l.fifo_lots.length} lots</summary><Table.ScrollContainer minWidth={300}><Table data={{head:["Acquired","Remaining units","Reported-amount cost"],body:l.fifo_lots.map(x=>[x.date,x.units,rupees(x.cost)])}}/></Table.ScrollContainer></details>)}
+                      </details>
+                      {Object.keys(report.valuation.reported_charges).length>0&&<Text size="sm">Separately reported charges: {Object.entries(report.valuation.reported_charges).map(([k,v])=>k+" "+rupees(v)).join(" · ")}</Text>}
+                      {report.valuation.external_flow_series&&<details><summary>External cash flows</summary><Table.ScrollContainer minWidth={280}><Table data={{head:["Date","Investor cash flow"],body:report.valuation.external_flow_series.map(x=>[x.date,rupees(x.amount)])}}/></Table.ScrollContainer></details>}
+                    </Stack></Paper>
+                    <Paper withBorder p="md"><Stack gap="sm"><Title order={4}>Recorded SIP contributions</Title>
+                      <Text>Total recorded {rupees(report.valuation.sip.total)} · {report.valuation.sip.coverage}</Text>
+                      {report.valuation.sip.months.length>0&&<details><summary>Monthly history ({report.valuation.sip.months.length} months)</summary><Table.ScrollContainer minWidth={280}><Table data={{head:["Month","Recorded contribution"],body:report.valuation.sip.months.map(m=>[m.month,rupees(m.amount)])}}/></Table.ScrollContainer></details>}
+                      {report.valuation.sip.months_without_recorded_sip.length>0&&<Text size="sm" c="dimmed">{report.valuation.sip.months_without_recorded_sip.length} months without recorded SIP between the first and last observed instalment.</Text>}
+                    </Stack></Paper>
+                  </Stack>}
                   {report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>Match holdings to scheme master</Title>
                     <SimpleGrid cols={{base:1,sm:3}}>
@@ -333,7 +382,7 @@ export default function Internal() {
                       <NativeSelect label="SIF batch" value={sifBatch} onChange={e=>setSifBatch(e.target.value)} data={[{label:"None",value:""},...allBatches.filter(b=>b.kind==="SIF").map(b=>({label:"#"+b.id+" · "+b.min_date+" – "+b.max_date,value:String(b.id)}))]}/>
                       <TextInput label="NAV as of" type="date" min={report.as_of} value={navTarget||report.as_of} onChange={e=>setNavTarget(e.target.value)}/>
                     </SimpleGrid>
-                    <Button disabled={!mfBatch&&!sifBatch} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market",{version:report.version,target:navTarget||report.as_of,batches:[mfBatch,sifBatch].filter(Boolean).map(Number)});show({...report,market:r.market,version:r.version});})}>Match and validate</Button>
+                    <Button disabled={!mfBatch&&!sifBatch} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market",{version:report.version,target:navTarget||report.as_of,batches:[mfBatch,sifBatch].filter(Boolean).map(Number)});show({...report,market:r.market,valuation:r.valuation,version:r.version});})}>Match and validate</Button>
                   </Stack></Paper>}
                   {report.market&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>NAV coverage · {report.market.matched}/{report.market.total_positions}</Title>
@@ -349,7 +398,7 @@ export default function Internal() {
                         <Button variant="light" disabled={!resolveBatch||resolveQuery.trim().length<2} onClick={()=>run(async()=>{setResolveChoices(await request("market/search?"+new URLSearchParams({batch:resolveBatch,q:resolveQuery})));setResolveCode("")})}>Search scheme master</Button>
                         <NativeSelect label="Confirm plan and option" value={resolveCode} onChange={e=>setResolveCode(e.target.value)} data={[{label:"Select",value:""},...resolveChoices.map(q=>({label:q.name+" · "+q.plan+" · "+q.option+" · "+(q.isin??q.code),value:q.code}))]}/>
                         <Textarea label="Evidence / reason for matching" value={resolveReason} onChange={e=>setResolveReason(e.target.value)}/>
-                        <Button disabled={resolveIndex===""||!resolveBatch||!resolveCode||resolveReason.trim().length<5} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market/resolve",{version:report.version,index:Number(resolveIndex),batch:Number(resolveBatch),code:resolveCode,reason:resolveReason});show({...report,market:r.market,version:r.version});setResolveIndex("");setResolveCode("");setResolveReason("")})}>Confirm for this review</Button>
+                        <Button disabled={resolveIndex===""||!resolveBatch||!resolveCode||resolveReason.trim().length<5} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market/resolve",{version:report.version,index:Number(resolveIndex),batch:Number(resolveBatch),code:resolveCode,reason:resolveReason});show({...report,market:r.market,valuation:r.valuation,version:r.version});setResolveIndex("");setResolveCode("");setResolveReason("")})}>Confirm for this review</Button>
                       </Stack>
                     </details>}
                     <Text size="sm" c="dimmed">Benchmark data unavailable. Original statement values remain unchanged.</Text>
