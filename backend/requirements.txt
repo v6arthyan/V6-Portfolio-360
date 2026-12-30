@@ -1,0 +1,9 @@
+fastapi==0.141.1
+uvicorn==0.52.1
+cryptography==50.0.0
+google-auth==2.63.7
+requests==2.34.2
+python-multipart==0.0.32
+openpyxl==3.1.5
+casparser==1.5.1
+httpx==0.28.1

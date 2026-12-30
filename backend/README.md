@@ -1,0 +1,33 @@
+# Private review service — integration build
+
+Keep the GitHub Pages demo disconnected. Do not enter real data until format validation, security review and backup/restore testing pass. This version targets one private host and serialises writes and reads. SQLite is a staging choice. Client identity, holdings, notes and action payloads use Fernet encryption. Employee emails, branch, record IDs, status, timestamps and audit metadata are visible to the database operator. PAN and raw import hashes use keyed HMAC. Keys must stay outside Git and the database backup.
+
+## Local test
+
+From backend on Python 3.12 run:
+
+    python -m venv .venv
+    .venv/bin/python -m pip install -r requirements.txt
+    .venv/bin/python -m unittest -v
+
+Tests use temporary keys, synthetic records and mocked Google claims. No service credentials needed.
+
+## Private integration only
+
+- Create a Google Web OAuth client with the exact internal HTTPS origin. Supply V6_CLIENT_ID and the matching NEXT_PUBLIC_GOOGLE_CLIENT_ID at frontend build time. V6_DOMAIN must match the Workspace hosted domain and email suffix. V6_ADMIN is the bootstrap administrator email.
+- Set V6_DB to an absolute path on a private encrypted volume outside the checkout in a mode 0700 directory. Provision V6_KEY with Fernet.generate_key() and V6_INDEX_KEY with an independent secrets.token_hex(32). Keep both stable in a secret manager.
+- Run .venv/bin/uvicorn api:app --host 127.0.0.1 --port 8000 --no-access-log from backend. Reverse proxy /api/ to that listener stripping /api. Require TLS, Workspace access at ingress, a hard 10 MB request limit, timeouts and rate limits. Never log request bodies or authorization headers. Isolate document parsing with memory and CPU limits before using untrusted files.
+- Build Next from root with npm ci and npm run build, leaving GITHUB_PAGES unset. Serve /internal on the same private origin. Public / remains a separate fictional demo. Never deploy server secrets as NEXT_PUBLIC variables.
+- Authorise staff through PUT /staff with a verified Google ID token in the Authorization Bearer header. Example body {"email":"rm@example.test","role":"RM","branch":"Lucknow","active":true}. Roles are RM, Management and Admin (Super Admin). Use /api/openapi.json for contracts. Users must sign in again after token expiry.
+- Use /internal to register a synthetic client, upload a statement, check holdings, save notes, finalise and update actions. Only assigned RMs and management/admin can read a client. The review record retains the statement snapshot. Files and passwords are not stored in the database. Multipart temporary files require a private ephemeral filesystem.
+
+## Validation scope
+
+Mint CSV (UTF-8) or a single-sheet XLSX requires this provisional header contract:
+
+    pan,folio,isin,scheme,plan,option,units,nav,value,date,profile
+    ABCDE1234F,001,INF000000001,Sample,Direct,Growth,10,20,200,2024-01-01,Moderate
+
+Use ISO dates, text folios, positive NAV, Direct or Regular and Growth or IDCW. Profile is optional. The Mint label is unverified until an actual redacted layout is validated. CAS uses casparser for password-protected RTA statements. Ambiguous plans, warning-bearing statements, duplicate positions, mismatched PAN and reconciliation differences over INR 1 per line block import. Only conventional supported CAS cash flows qualify for holding XIRR. Results need independent reference checks. No profile score or investment suggestion is fabricated.
+
+Pending: vendor fixtures, authoritative plan mapping and public market data, portfolio returns and benchmark analytics, SIF look-through, scoring, recommendations, tax and exit-load logic, full reports, reminders, retention, operations and production hardening. The SQLite session currently holds a lock during import. Move parsing to isolated workers before multi-user rollout.

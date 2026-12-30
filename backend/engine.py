@@ -1,0 +1,221 @@
+"""Statement-date calculations. All amounts are INR."""
+
+import csv, io, re, zipfile
+from datetime import date, datetime
+from decimal import Decimal as D
+from collections import defaultdict
+import casparser, openpyxl
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def number(x):
+    n = D(str(x).replace(",", ""))
+    require(n.is_finite() and 0 <= n < D("1e16"), "Invalid amount")
+    return n
+
+
+def xirr(flows):
+    # Only report a unique conventional root. Withhold nonconventional series.
+    net = defaultdict(D)
+    for day, amount in flows:
+        net[date.fromisoformat(str(day))] += D(amount)
+    series = sorted((d, v) for d, v in net.items() if v)
+    if not series or series[0][1] >= 0 or series[-1][1] <= 0:
+        return None
+    if any(a > 0 and b < 0 for (_, a), (_, b) in zip(series, series[1:])):
+        return None
+
+    def npv(r):
+        return sum(
+            float(v) / (1 + r) ** ((d - series[0][0]).days / 365) for d, v in series
+        )
+
+    lo, hi = -0.99, 100
+    if npv(lo) < 0 or npv(hi) > 0:
+        return None
+    for _ in range(90):
+        mid = (lo + hi) / 2
+        if npv(mid) > 0:
+            lo = mid
+        else:
+            hi = mid
+    return round(mid * 100, 4)
+
+
+def mint(raw):
+    if raw.startswith(b"PK"):
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            require(
+                sum(i.file_size for i in z.infolist()) < 20000000, "Workbook too large"
+            )
+        book = openpyxl.load_workbook(
+            io.BytesIO(raw), read_only=True, data_only=True, keep_links=False
+        )
+        require(len(book.worksheets) == 1, "Provide one holdings sheet")
+        rows = book.active.iter_rows(values_only=True)
+    else:
+        rows = csv.reader(io.StringIO(raw.decode("utf-8-sig")))
+    headers = [str(k).strip().lower() for k in next(rows)]
+    require(
+        len(set(headers)) == len(headers)
+        and {
+            "pan",
+            "folio",
+            "isin",
+            "scheme",
+            "plan",
+            "option",
+            "units",
+            "nav",
+            "value",
+            "date",
+        }
+        <= set(headers),
+        "Unrecognised Mint headers",
+    )
+    for row in rows:
+        if not any(row):
+            continue
+        require(len(row) == len(headers), "Incomplete row")
+        yield dict(
+            zip(
+                headers,
+                [
+                    v.date().isoformat()
+                    if isinstance(v, datetime)
+                    else str(v).strip()
+                    if v is not None
+                    else ""
+                    for v in row
+                ],
+            )
+        )
+
+
+def cas(raw, password):
+    doc = casparser.read_cas_pdf(io.BytesIO(raw), password)
+    require(not getattr(doc, "parse_warnings", []), "CAS has parser warnings")
+    for f in doc.folios:
+        for s in f.schemes:
+            v = s.valuation
+            name = s.scheme.lower()
+            plan = (
+                "Direct" if "direct" in name else "Regular" if "regular" in name else ""
+            )
+            option = (
+                "Growth"
+                if "growth" in name
+                else "IDCW"
+                if "idcw" in name or "dividend" in name
+                else ""
+            )
+            flows = [] if s.open == 0 and s.transactions else None
+            if s.transactions:
+                require(
+                    abs(s.close - s.close_calculated) <= D(".001"),
+                    "Unit balance mismatch",
+                )
+            for t in s.transactions:
+                if flows is None:
+                    break
+                typ = t.type.value
+                if typ in ("BONUS", "DIVIDEND_REINVEST"):
+                    continue
+                if (
+                    typ
+                    not in ("PURCHASE", "PURCHASE_SIP", "REDEMPTION", "DIVIDEND_PAYOUT")
+                    or not t.amount
+                ):
+                    flows = None
+                    break
+                flows.append(
+                    (
+                        str(t.date),
+                        abs(t.amount) * (-1 if typ.startswith("PURCHASE") else 1),
+                    )
+                )
+            yield dict(
+                pan=f.PAN,
+                folio=f.folio,
+                isin=s.isin,
+                scheme=s.scheme,
+                plan=plan,
+                option=option,
+                units=s.close,
+                nav=v.nav,
+                value=v.value,
+                date=str(v.date),
+                flows=flows,
+            )
+
+
+def analyse(rows, pan):
+    seen = set()
+    positions = []
+    dates = set()
+    profiles = set()
+    total = D(0)
+    grouped = defaultdict(D)
+    for r in rows:
+        require(len(seen) < 5000, "Too many holdings")
+        require(r["pan"] == pan, "Statement PAN mismatch or missing")
+        require(
+            r["folio"]
+            and r["scheme"]
+            and re.fullmatch("[A-Z]{2}[A-Z0-9]{9}[0-9]", r["isin"] or ""),
+            "Missing scheme, folio or ISIN",
+        )
+        key = (r["folio"], r["isin"])
+        require(key not in seen, "Duplicate holding")
+        seen.add(key)
+        day = date.fromisoformat(r["date"])
+        require(date(1990, 1, 1) <= day <= date.today(), "Invalid statement date")
+        dates.add(str(day))
+        if r.get("profile"):
+            profiles.add(r["profile"])
+        u, n, v = map(number, (r["units"], r["nav"], r["value"]))
+        require(n > 0 and abs(u * n - v) <= D("1"), "Units × NAV does not match value")
+        require(
+            r["plan"] in ("Regular", "Direct") and r["option"] in ("Growth", "IDCW"),
+            "Unresolved plan or option",
+        )
+        total += v
+        grouped[r["plan"]] += v
+        flows = r.get("flows")
+        rate = (
+            xirr(flows + [(str(day), v)])
+            if flows and all(date.fromisoformat(d) <= day for d, _ in flows)
+            else None
+        )
+        positions.append(
+            dict(
+                isin=r["isin"],
+                folio=r["folio"],
+                scheme=r["scheme"],
+                plan=r["plan"],
+                option=r["option"],
+                units=str(u),
+                nav=str(n),
+                value=str(v),
+                xirr_pct=rate,
+                flows=flows,
+            )
+        )
+    require(
+        len(dates) == 1 and total > 0 and len(profiles) <= 1,
+        "Empty or inconsistent snapshot",
+    )
+    for p in positions:
+        p["weight_pct"] = round(float(D(p["value"]) / total * 100), 4)
+    return dict(
+        as_of=dates.pop(),
+        profile=next(iter(profiles), None),
+        positions=positions,
+        total=str(total),
+        by_plan={k: str(v) for k, v in grouped.items()},
+        health_score=None,
+    )
