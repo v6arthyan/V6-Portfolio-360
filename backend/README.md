@@ -48,3 +48,15 @@ Mint PDF import reads text-based, ruled folio tables with these same headers and
 single grand total. It supports a PDF password. Unknown layouts, scanned pages, incomplete
 tables and mismatching totals are rejected. Synthetic PDF tests pass; a real Mint PDF
 export is still needed for vendor-specific PDF layout verification.
+
+The text-based Mint **Portfolio Valuation Summary** PDF layout is also supported.
+It has a summary page with an as-on date and investment snapshot, followed by a
+folio-level valuation table with bracketed folio identifiers, absolute return
+before holding days, and a separate SIP Summary. The SIP table is excluded from
+valuation totals. When the investment snapshot is present, its current value
+must agree with the detailed grand total within INR 1 (rounding tolerance).
+Lifetime XIRR from that page is retained as a vendor-reported portfolio metric,
+separate from computed holding XIRR. Actual sample PDF and Excel formats were
+validated locally with matching folio sets and matching purchase value, market
+value, dividends and gain within INR 1. Only fictional fixtures are stored in Git.
+Scanned or unsupported layouts remain unsupported.

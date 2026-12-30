@@ -39,6 +39,7 @@ type Report = {
   dividend?: string;
   gain?: string;
   warnings?: string[];
+  reported_lifetime_xirr_pct?: string;
   positions: {
     scheme: string;
     plan: string;
@@ -271,6 +272,7 @@ export default function Internal() {
                     Mint risk profile · {report.profile || "Unavailable"}
                   </Text>
                   {report.purchase_value!==undefined&&<Text>Purchase value ₹{report.purchase_value} · Gain ₹{report.gain} · Dividend ₹{report.dividend}</Text>}
+                  {report.reported_lifetime_xirr_pct!==undefined&&<Text>Lifetime XIRR (reported by Investwell Mint) {report.reported_lifetime_xirr_pct}%</Text>}
                   {report.warnings?.map(w=><Alert key={w} color="yellow">{w}</Alert>)}
                   <Table.ScrollContainer minWidth={500}>
                     <Table

@@ -110,9 +110,7 @@ def workbook(book,pan):
     return data_from_rows(*candidates[0],pan)
 
 def pdf(raw,password,pan):
-    rows, all_text=[],[]
-    # Accept only text-based reports with a ruled, readable folio table.
-    # Repeated headers are allowed. Grand total is mandatory across pages.
+    rows, summary, all_text, tables = [], [], [], []
     with pdfplumber.open(io.BytesIO(raw),password=password or None) as doc:
         if len(doc.pages)>100:raise ValueError("Too many pages")
         for page in doc.pages:
@@ -120,7 +118,88 @@ def pdf(raw,password,pan):
             if not text.strip():raise ValueError("Scanned or empty page")
             all_text.append(text)
             for table in page.extract_tables():
-                starts=[i for i,r in enumerate(table) if is_header(r)]
-                if not starts:continue
-                rows.extend(table[starts[0]+1:])
-    return data_from_rows(rows,"\n".join(all_text),pan)
+                tables.append(table)
+                for i,r in enumerate(table):
+                    if is_header(r):
+                        rows.extend(table[i+1:])
+                        break
+                    if is_summary_header(r):
+                        summary.extend(table[i+1:])
+                        break
+    metadata="\n".join(all_text)
+    if summary:
+        if rows or not SUMMARY_TITLE.search(metadata):
+            raise ValueError("Ambiguous report layout")
+        dates=set(SUMMARY_DATE.findall(metadata))
+        if len(dates)!=1:
+            raise ValueError("Missing or inconsistent summary valuation date")
+        metadata += "\nPortfolio Valuation Report as on "+next(iter(dates))
+        result=data_from_rows(summary_rows(summary),metadata,pan)
+        return reported_snapshot(tables,result)
+    return data_from_rows(rows,metadata,pan)
+
+
+SUMMARY_HEADERS = [
+    "SCHEME", "AVG. PURCHASE NAV", "PURCHASE VALUE", "CURRENT NAV",
+    "CURRENT VALUE", "DIVIDEND", "GAIN", "ABS RET (%)",
+    "AVG HOLDING DAYS", "CAGR (%)",
+]
+SUMMARY_TITLE = re.compile(r"\bPortfolio\s+Valuation\s+Summary\b", re.I)
+SUMMARY_DATE = re.compile(r"(?im)^\s*As\s+on\s+(\d{2}[-/]\d{2}[-/]\d{4})\s*$")
+
+def is_summary_header(row):
+    return [clean(v).upper() for v in row] == SUMMARY_HEADERS
+
+def summary_rows(rows):
+    """Normalize Mint's PDF-specific columns to the common folio layout."""
+    result=[]
+    ended=False
+    for row in rows:
+        if not any(clean(v) for v in row) or is_summary_header(row):
+            continue
+        if len(row)!=10:
+            raise ValueError("Unexpected valuation column count")
+        name=clean(row[0])
+        empty=not any(clean(v) for v in row[1:])
+        # The vendor sometimes embeds the SIP heading and footer in a merged
+        # cell at the end of the valuation table.
+        if ended:
+            if empty and name.casefold().startswith(("sip summary", "disclaimer")):
+                continue
+            raise ValueError("Unexpected row after grand total")
+        if empty:
+            result.append([name])
+            continue
+        if name.rstrip(": ").casefold().endswith("total"):
+            name=name.rstrip(": ")
+            folio=None
+            ended=name.casefold()=="grand total"
+        else:
+            match=re.fullmatch(r"(.+?)\s*\[([0-9][0-9/\- ]*)\]",name)
+            if not match:
+                raise ValueError("Missing folio in summary")
+            name,folio=match.groups()
+            folio=folio.strip()
+        # The PDF lists absolute return before holding days.
+        result.append([name,folio,*row[1:7],row[8],row[7],row[9]])
+    return result
+
+def reported_snapshot(tables, result):
+    """Capture the vendor-reported lifetime XIRR separately from calculations."""
+    snapshots=[]
+    for table in tables:
+        if len(table)>1 and len(table[0])==2 and clean(table[0][0]).casefold().startswith("investment snapshot since"):
+            snapshots.append(table)
+    if len(snapshots)>1:
+        raise ValueError("Multiple investment snapshots")
+    if not snapshots:
+        return result
+    values={clean(r[0]):r[1] for r in snapshots[0][1:] if len(r)==2}
+    value=values.get("Current Value (G)")
+    if value is None or abs(signed(value)-D(result["total"]))>D("1"):
+        raise ValueError("Snapshot does not match valuation total")
+    rate=values.get("Lifetime XIRR")
+    if rate is not None and clean(rate) not in ("","-","N/A"):
+        result["reported_lifetime_xirr_pct"]=str(signed(rate))
+        result["reported_return_source"]="Mint Portfolio Valuation Summary"
+    return result
