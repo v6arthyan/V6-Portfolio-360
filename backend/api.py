@@ -11,6 +11,7 @@ from google.oauth2.id_token import verify_oauth2_token
 from google.auth.transport.requests import Request
 from pydantic import BaseModel, Field
 from engine import import_snapshot
+import market
 
 app = FastAPI(title="V6 Portfolio 360", redoc_url=None)
 cipher = Fernet(os.environ["V6_KEY"])
@@ -50,6 +51,7 @@ with closing(sqlite3.connect(path)) as conn:
  CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY,actor TEXT,action TEXT,target TEXT,at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS research(isin TEXT PRIMARY KEY,data BLOB);
  """)
+    conn.executescript(market.SCHEMA)
     conn.execute("INSERT OR IGNORE INTO staff VALUES (?,'Admin','HQ',1)", (admin,))
     conn.commit()
 
@@ -405,3 +407,110 @@ def audit(ctx=Depends(session)):
         dict(r)
         for r in ctx[0].execute("SELECT * FROM events ORDER BY seq DESC LIMIT 500")
     ]
+
+
+@app.get("/market/status")
+def market_status(ctx=Depends(session)):
+    return {"sources":market.status(ctx[0]),"can_refresh":ctx[1]["role"] in ("Admin","Management")}
+
+@app.post("/market/refresh")
+def refresh_market(kind: Literal["MF","SIF"],email=Depends(identity)):
+    # Do not hold a database write lock during the public download.
+    with closing(sqlite3.connect(path)) as db:
+        check(db.execute("SELECT 1 FROM staff WHERE email=? AND active=1 AND role IN ('Admin','Management')",(email,)).fetchone())
+    try:
+        raw=market.fetch(kind)
+    except Exception:
+        raise HTTPException(502,"AMFI download failed; previous validated data retained") from None
+    with closing(sqlite3.connect(path,timeout=10)) as db,db:
+        db.row_factory=sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        staff=db.execute("SELECT * FROM staff WHERE email=? AND active=1 AND role IN ('Admin','Management')",(email,)).fetchone()
+        check(staff)
+        try:bid=market.install(db,kind,raw)
+        except ValueError:
+            raise HTTPException(422,"AMFI validation failed; previous validated data retained") from None
+        log((db,staff),"market.refresh",str(bid))
+        return {"batch":bid,"sources":market.status(db)}
+
+
+@app.post("/market/history")
+def upload_nav_history(kind:Literal["MF","SIF"],file:UploadFile,ctx=Depends(session)):
+    check(ctx[1]["role"] in ("Admin","Management"))
+    try:bid=market.install(ctx[0],kind,file.file.read(market.LIMIT+1),origin="AMFI text upload",historical=True)
+    except ValueError:raise HTTPException(422,"Unsupported or invalid AMFI text export") from None
+    log(ctx,"market.history",str(bid))
+    return {"batch":bid}
+
+@app.get("/market/batches")
+def market_batches(ctx=Depends(session)):
+    return [dict(r) for r in ctx[0].execute("SELECT id,kind,received,min_date,max_date,rows,origin FROM nav_batches ORDER BY id DESC LIMIT 200")]
+
+class MarketSelection(BaseModel):
+    version:int
+    target:date
+    batches:list[int]=Field(min_length=1,max_length=2)
+
+@app.post("/reviews/{rid}/market")
+def market_review(rid:str,selection:MarketSelection,ctx=Depends(session)):
+    row=review(ctx,rid)
+    check(row["version"]==selection.version and row["status"]=="draft",409,"Stale or final review")
+    db=ctx[0]
+    check(selection.target<=date.today(),422,"Future NAV date")
+    batches=list(dict.fromkeys(selection.batches))
+    records=[db.execute("SELECT kind FROM nav_batches WHERE id=?",(b,)).fetchone() for b in batches]
+    check(all(records) and len({r["kind"] for r in records})==len(records),422,"Select one batch per product")
+    target=selection.target.isoformat()
+    data=read(row["data"])
+    check(target>=data["as_of"],422,"NAV date cannot precede holdings snapshot")
+    positions=market.match_positions(data["positions"],market.quotes(db,batches,target),target)
+    result={"target":target,"holding_date":data["as_of"],"batches":batches,"positions":positions,
+            "matched":sum(p["status"]=="matched" for p in positions),"total_positions":len(positions),
+            "benchmark":None,"notice":"Indicative valuation uses unchanged statement units. No transactions after statement date are assumed."}
+    data["market"]=result
+    db.execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
+    log(ctx,"market.match",rid)
+    return {"market":result,"version":selection.version+1}
+
+@app.get("/market/search")
+def search_market(batch:int,q:str,ctx=Depends(session)):
+    check(2<=len(q.strip())<=120,422,"Enter 2–120 characters")
+    query="%"+q.strip().replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"
+    rows=ctx[0].execute("""SELECT q.code,q.name,q.plan,q.option,q.day,q.isin,q.reinvest_isin
+      FROM nav_quotes q WHERE q.batch=? AND (q.name LIKE ? ESCAPE '\\' OR q.isin=? OR q.reinvest_isin=? OR q.code=?)
+      AND q.day=(SELECT max(x.day) FROM nav_quotes x WHERE x.batch=q.batch AND x.code=q.code)
+      ORDER BY q.name,q.plan,q.option,q.code LIMIT 40""",(batch,query,q,q,q))
+    return [dict(r) for r in rows]
+
+class MarketResolution(BaseModel):
+    version:int
+    index:int=Field(ge=0)
+    batch:int
+    code:str=Field(min_length=1,max_length=30)
+    reason:str=Field(min_length=5,max_length=300)
+
+@app.post("/reviews/{rid}/market/resolve")
+def resolve_market(rid:str,p:MarketResolution,ctx=Depends(session)):
+    check(ctx[1]["role"] in ("Admin","Management"))
+    row=review(ctx,rid)
+    check(row["version"]==p.version and row["status"]=="draft",409,"Stale or final review")
+    data=read(row["data"]); result=data.get("market")
+    check(result and p.index<len(data["positions"]) and p.batch in result["batches"],422,"Select an unresolved holding and existing batch")
+    check(result["positions"][p.index]["status"] in ("ambiguous","unmatched"),422,"Only unresolved holdings can be mapped")
+    position=data["positions"][p.index]
+    quotes=[q for q in market.quotes(ctx[0],[p.batch],result["target"]) if q["code"]==p.code]
+    check(len(quotes)==1,422,"No quote for selected code on requested date")
+    quote=quotes[0]
+    check(all(position.get(k) in (None,"","Unknown",quote[k]) for k in ("plan","option")) and quote["plan"]!="Unknown" and quote["option"]!="Unknown",422,"Conflicting or unknown plan/option")
+    check(not position.get("isin") or position["isin"] in (quote["isin"],quote["reinvest_isin"]),422,"ISIN conflict")
+    # The resolution is limited to this review and the selected immutable batch.
+    mapped=dict(position,isin=quote["isin"] or quote["reinvest_isin"],scheme=quote["name"],plan=quote["plan"],option=quote["option"])
+    match=market.match_positions([mapped],[quote],result["target"])[0]
+    match.update(index=p.index,scheme=position["scheme"],method="management_confirmed",reason=p.reason,confirmed_by=ctx[1]["email"])
+    result["positions"][p.index]=match
+    result["matched"]=sum(m["status"]=="matched" for m in result["positions"])
+    db=ctx[0]
+    db.execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
+    log(ctx,"market.resolve",rid)
+    return {"market":result,"version":p.version+1}

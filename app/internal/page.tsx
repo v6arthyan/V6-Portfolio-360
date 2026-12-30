@@ -4,6 +4,7 @@ import Script from "next/script";
 import {
   Container,
   Stack,
+  SimpleGrid,
   Title,
   Text,
   Button,
@@ -25,6 +26,8 @@ type Investor = {
   next_review: string | null;
 };
 type Action = { task: string; status: string };
+type NavBatch = {id:number;kind:"MF"|"SIF";received:string;min_date:string;max_date:string;rows:number;origin:string};
+type MarketResult = {batches:number[];target:string;holding_date:string;matched:number;total_positions:number;notice:string;positions:{index:number;scheme:string;status:string;name?:string;plan?:string;option?:string;nav?:string|null;nav_date?:string;indicative_value?:string|null}[]};
 type Report = {
   id: string;
   as_of: string;
@@ -40,6 +43,7 @@ type Report = {
   gain?: string;
   warnings?: string[];
   reported_lifetime_xirr_pct?: string;
+  market?: MarketResult;
   positions: {
     scheme: string;
     plan: string;
@@ -69,6 +73,18 @@ export default function Internal() {
     >([]),
     [report, show] = useState<Report | null>(null);
   const [sourceType,setSourceType] = useState("CAS");
+  const [navSources,setNavSources]=useState<NavBatch[]>([]);
+  const [allBatches,setAllBatches]=useState<NavBatch[]>([]);
+  const [refreshAllowed,setRefreshAllowed]=useState(false);
+  const [mfBatch,setMfBatch]=useState("");
+  const [sifBatch,setSifBatch]=useState("");
+  const [navTarget,setNavTarget]=useState("");
+  const [resolveIndex,setResolveIndex]=useState("");
+  const [resolveBatch,setResolveBatch]=useState("");
+  const [resolveQuery,setResolveQuery]=useState("");
+  const [resolveChoices,setResolveChoices]=useState<{code:string;name:string;plan:string;option:string;isin:string|null}[]>([]);
+  const [resolveCode,setResolveCode]=useState("");
+  const [resolveReason,setResolveReason]=useState("");
   const button = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ready || !button.current || !audience || token) return;
@@ -108,12 +124,22 @@ export default function Internal() {
   }
   async function load(cid: string) {
     select(cid);
+    setNavTarget("");
+    setResolveIndex("");setResolveChoices([]);setResolveCode("");
     show(null);
     setHistory([]);
     if (cid) setHistory(await request("clients/" + cid + "/history"));
   }
   async function refresh() {
     setList((await request("dashboard")).clients);
+    await refreshNav();
+  }
+  async function refreshNav(){
+    const status=await request("market/status");
+    setNavSources(status.sources);setRefreshAllowed(status.can_refresh);
+    setAllBatches(await request("market/batches"));
+    setMfBatch(String(status.sources.find((s:NavBatch)=>s.kind==="MF")?.id??""));
+    setSifBatch(String(status.sources.find((s:NavBatch)=>s.kind==="SIF")?.id??""));
   }
   useEffect(() => {
     if (token) void run(refresh);
@@ -142,6 +168,19 @@ export default function Internal() {
           </>
         ) : (
           <>
+            <Paper p="lg" withBorder>
+              <Stack gap="sm">
+                <Title order={3}>AMFI market data</Title>
+                {navSources.length===0&&<Text c="dimmed">No validated NAV data yet.</Text>}
+                {navSources.map(b=><Text key={b.id}>{b.kind} · {b.rows.toLocaleString("en-IN")} records · Latest NAV {b.max_date} · Refreshed {new Date(b.received).toLocaleString("en-IN")}</Text>)}
+                {refreshAllowed&&<><Group>{(["MF","SIF"] as const).map(kind=><Button variant="light" key={kind} onClick={()=>run(async()=>{await request("market/refresh?kind="+kind,{});await refreshNav()})}>Refresh {kind} NAVs</Button>)}</Group>
+                <details><summary>Import historical AMFI NAV text</summary>
+                  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void run(async()=>{await request("market/history?kind="+data.get("kind"),data);form.reset();await refreshNav()})}}>
+                    <NativeSelect name="kind" label="Product" data={["MF","SIF"]}/><input name="file" type="file" accept=".txt" required/><Button type="submit">Import history</Button>
+                  </form>
+                </details></>}
+              </Stack>
+            </Paper>
             <Paper p="lg" withBorder>
               <details>
                 <summary>Add investor</summary>
@@ -287,6 +326,34 @@ export default function Internal() {
                       }}
                     />
                   </Table.ScrollContainer>
+                  {report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
+                    <Title order={4}>Match holdings to scheme master</Title>
+                    <SimpleGrid cols={{base:1,sm:3}}>
+                      <NativeSelect label="Mutual fund batch" value={mfBatch} onChange={e=>setMfBatch(e.target.value)} data={[{label:"None",value:""},...allBatches.filter(b=>b.kind==="MF").map(b=>({label:"#"+b.id+" · "+b.min_date+" – "+b.max_date,value:String(b.id)}))]}/>
+                      <NativeSelect label="SIF batch" value={sifBatch} onChange={e=>setSifBatch(e.target.value)} data={[{label:"None",value:""},...allBatches.filter(b=>b.kind==="SIF").map(b=>({label:"#"+b.id+" · "+b.min_date+" – "+b.max_date,value:String(b.id)}))]}/>
+                      <TextInput label="NAV as of" type="date" min={report.as_of} value={navTarget||report.as_of} onChange={e=>setNavTarget(e.target.value)}/>
+                    </SimpleGrid>
+                    <Button disabled={!mfBatch&&!sifBatch} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market",{version:report.version,target:navTarget||report.as_of,batches:[mfBatch,sifBatch].filter(Boolean).map(Number)});show({...report,market:r.market,version:r.version});})}>Match and validate</Button>
+                  </Stack></Paper>}
+                  {report.market&&<Paper p="md" withBorder><Stack gap="sm">
+                    <Title order={4}>NAV coverage · {report.market.matched}/{report.market.total_positions}</Title>
+                    <Text size="sm">NAV date requested {report.market.target} · holdings as of {report.market.holding_date}</Text>
+                    <Text size="sm" c="dimmed">{report.market.notice}</Text>
+                    <Table.ScrollContainer minWidth={680}><Table data={{head:["Holding","Match status","AMFI plan / option","NAV (₹)","NAV date","Indicative value (₹)"],body:report.market.positions.map(p=>[p.scheme,p.status,p.name?(p.plan+" / "+p.option):"Review required",p.nav??"Unavailable",p.nav_date??"—",p.indicative_value??"Unavailable"])}}/></Table.ScrollContainer>
+                    {refreshAllowed&&report.status==="draft"&&report.market.positions.some(p=>["unmatched","ambiguous"].includes(p.status))&&<details>
+                      <summary>Resolve unmatched holding (management)</summary>
+                      <Stack gap="xs" mt="sm">
+                        <NativeSelect label="Holding" value={resolveIndex} onChange={e=>setResolveIndex(e.target.value)} data={[{label:"Select",value:""},...report.market.positions.filter(p=>["unmatched","ambiguous"].includes(p.status)).map(p=>({label:p.scheme,value:String(p.index)}))]}/>
+                        <NativeSelect label="Selected data batch" value={resolveBatch} onChange={e=>{setResolveBatch(e.target.value);setResolveChoices([]);setResolveCode("")}} data={[{label:"Select",value:""},...report.market.batches.map(b=>({label:"#"+b,value:String(b)}))]}/>
+                        <TextInput label="Search scheme name, ISIN or AMFI code" value={resolveQuery} onChange={e=>{setResolveQuery(e.target.value);setResolveChoices([]);setResolveCode("")}}/>
+                        <Button variant="light" disabled={!resolveBatch||resolveQuery.trim().length<2} onClick={()=>run(async()=>{setResolveChoices(await request("market/search?"+new URLSearchParams({batch:resolveBatch,q:resolveQuery})));setResolveCode("")})}>Search scheme master</Button>
+                        <NativeSelect label="Confirm plan and option" value={resolveCode} onChange={e=>setResolveCode(e.target.value)} data={[{label:"Select",value:""},...resolveChoices.map(q=>({label:q.name+" · "+q.plan+" · "+q.option+" · "+(q.isin??q.code),value:q.code}))]}/>
+                        <Textarea label="Evidence / reason for matching" value={resolveReason} onChange={e=>setResolveReason(e.target.value)}/>
+                        <Button disabled={resolveIndex===""||!resolveBatch||!resolveCode||resolveReason.trim().length<5} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market/resolve",{version:report.version,index:Number(resolveIndex),batch:Number(resolveBatch),code:resolveCode,reason:resolveReason});show({...report,market:r.market,version:r.version});setResolveIndex("");setResolveCode("");setResolveReason("")})}>Confirm for this review</Button>
+                      </Stack>
+                    </details>}
+                    <Text size="sm" c="dimmed">Benchmark data unavailable. Original statement values remain unchanged.</Text>
+                  </Stack></Paper>}
                   {report.status === "draft" ? (
                     <>
                       <Textarea

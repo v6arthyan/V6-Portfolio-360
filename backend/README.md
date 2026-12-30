@@ -60,3 +60,48 @@ separate from computed holding XIRR. Actual sample PDF and Excel formats were
 validated locally with matching folio sets and matching purchase value, market
 value, dividends and gain within INR 1. Only fictional fixtures are stored in Git.
 Scanned or unsupported layouts remain unsupported.
+
+## M05 — AMFI scheme and NAV master
+
+Official free public feeds:
+- Mutual funds: https://portal.amfiindia.com/spages/NAVAll.txt
+- Specialized Investment Funds: https://portal.amfiindia.com/spages/SIF_NAVAll.txt
+- Historical downloads: https://www.amfiindia.com/net-asset-value/nav-download and
+  https://www.amfiindia.com/sif/latest-nav/nav-download
+
+Use Management or Admin's **AMFI market data** controls in /internal to refresh
+each feed or upload historical AMFI text downloads. The live download targets
+are fixed; no client information is sent. Store the data privately and follow
+the source's applicable usage terms. No paid fallback is used.
+
+Latest batches must pass header, code, date, NAV, duplicate-key, row-count and
+regression checks. Zero NAV records are retained as unavailable pricing; legacy
+invalid/missing ISINs and missing classifications stay unresolved. Explicit
+plan/option fields are used where supplied. Historical imports do not replace
+the latest pointer. Source URL is fixed by product type, and received date,
+NAV date range, origin and immutable batch IDs are retained. Failed updates do
+not overwrite the current valid batch. Use a private scheduler after NAV
+publication to invoke `python refresh_nav.py` with the same V6_DB setting.
+This command is implemented; scheduling depends on production hosting.
+
+Match scope: one selected immutable batch per product, quotes on or before the
+requested date, ISIN preferred; exact normalized name plus known plan and
+option only if unique. Do not substitute regular/direct NAVs. Mappings
+with ambiguous names, missing labels or conflicting identifiers require
+management confirmation within the individual review. A valid management
+resolution records the reason and approver. No global alias is inferred.
+Confirmed mappings and quotes are saved as part of the draft snapshot;
+finalised review cannot be remapped. Source histories are preserved, but full
+effective-dated rename/merger and benchmark metadata are still pending.
+
+Matching exposes coverage and price date. Quotes older than seven calendar
+days are marked stale; historical provider dates may be older. Any indicative
+value uses only original statement units and selected plan/option NAV, with
+no assumed later transactions. Mint snapshot units are not inferred. No
+market revaluation overwrites the imported market value. Benchmark, AMC
+holdings, category peer returns and holdings-derived data remain unavailable
+until their source modules are implemented.
+
+Validated live feeds locally (29-Dec-2026 NAV batch): 14,573 MF and 169 SIF
+records, including legacy zero and missing identifier records. Automated tests
+use only fictional source rows. Data and client files are not in Git.

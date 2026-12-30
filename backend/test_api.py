@@ -84,15 +84,45 @@ class Flow(unittest.TestCase):
         self.assertEqual(client.get(url).status_code, 404)
         self.assertFalse(client.get("/dashboard").json()["clients"])
         self.assertEqual(client.get("/audit").status_code, 403)
+        login("admin")
+        from test_market import feed
+        a=client.post("/market/history?kind=SIF",files={"file":("nav.txt",feed())})
+        self.assertEqual(a.status_code,200)
+        batch=a.json()["batch"]
+        self.assertTrue(client.get("/market/search",params={"batch":batch,"q":"Demo Fund"}).json())
+        login("b")
+        self.assertEqual(client.post(url+"/market",json={"version":1,"target":"2024-01-01","batches":[batch]}).status_code,404)
+        login("a")
+        self.assertEqual(client.post("/market/history?kind=SIF",files={"file":("nav.txt",feed())}).status_code,403)
+        a=client.post(url+"/market",json={"version":1,"target":"2024-01-01","batches":[batch]})
+        self.assertEqual(a.status_code,200)
+        self.assertEqual(a.json()["market"]["matched"],0)
+        self.assertEqual(client.post(url+"/market/resolve",json={"version":2,"index":0,"batch":batch,"code":"SIF-1","reason":"Fictional mapping"}).status_code,403)
+        login("admin")
+        self.assertEqual(client.post(url+"/market/resolve",json={"version":2,"index":0,"batch":batch,"code":"SIF-1","reason":"Fictional mapping"}).status_code,422)
         login("a")
         edit = dict(
-            version=1, notes="reviewed", actions=[dict(task="Call")], final=True
+            version=2, notes="reviewed", actions=[dict(task="Call")], final=True
         )
         self.assertEqual(client.put(url, json=edit).status_code, 200)
         self.assertEqual(client.put(url, json=edit).status_code, 409)
         self.assertEqual(
-            client.patch(url + "/actions/0?version=2&status=implemented").status_code,
+            client.patch(url + "/actions/0?version=3&status=implemented").status_code,
             200,
         )
         self.assertIn("Test Fund", client.get(url + "/holdings.csv").text)
+        # A Mint summary has no ISIN. Only management can confirm a compatible
+        # plan and option, with an audit reason and immutable batch.
+        from test_mint_valuation import xlsx, data
+        summary=client.post("/clients/"+cid+"/imports?source=Mint",files={"file":("snapshot.xlsx",xlsx(data))})
+        self.assertEqual(summary.status_code,200)
+        su="/reviews/"+summary.json()["id"]
+        self.assertEqual(client.post(su+"/market",json={"version":1,"target":"2024-01-01","batches":[batch]}).status_code,200)
+        login("admin")
+        confirmed=client.post(su+"/market/resolve",json={"version":2,"index":0,"batch":batch,"code":"SIF-1","reason":"Synthetic source confirmation"})
+        self.assertEqual(confirmed.status_code,200)
+        match=confirmed.json()["market"]["positions"][0]
+        self.assertEqual(match["method"],"management_confirmed")
+        self.assertIsNone(match["indicative_value"])
+        login("a")
         self.assertNotIn(b"ABCDE1234F", Path(api.path).read_bytes())
