@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from google.oauth2.id_token import verify_oauth2_token
 from google.auth.transport.requests import Request
 from pydantic import BaseModel, Field
-from engine import mint, cas, analyse
+from engine import import_snapshot
 
 app = FastAPI(title="V6 Portfolio 360", redoc_url=None)
 cipher = Fernet(os.environ["V6_KEY"])
@@ -236,7 +236,7 @@ def upload(
     raw = file.file.read(10000001)
     check(0 < len(raw) <= 10000000, 413, "Invalid size")
     try:
-        data = analyse(cas(raw, password) if source == "CAS" else mint(raw), pan)
+        data = import_snapshot(raw, source, password, pan)
     except Exception:
         raise HTTPException(
             422,
@@ -351,16 +351,17 @@ def export(rid: str, ctx=Depends(session)):
         "value",
         "weight_pct",
         "xirr_pct",
+        "category", "purchase_value", "dividend", "gain", "reported_cagr_pct",
     ]
     out = csv.writer(buf)
     out.writerow(fields)
     for p in read(row["data"])["positions"]:
         out.writerow(
             [
-                "'" + str(p[k])
-                if isinstance(p[k], str)
-                and p[k].lstrip().startswith(("=", "+", "-", "@"))
-                else p[k]
+                "'" + str(p.get(k))
+                if isinstance(p.get(k), str)
+                and p.get(k).lstrip().startswith(("=", "+", "-", "@"))
+                else p.get(k)
                 for k in fields
             ]
         )

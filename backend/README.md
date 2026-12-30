@@ -31,3 +31,20 @@ Mint CSV (UTF-8) or a single-sheet XLSX requires this provisional header contrac
 Use ISO dates, text folios, positive NAV, Direct or Regular and Growth or IDCW. Profile is optional. The Mint label is unverified until an actual redacted layout is validated. CAS uses casparser for password-protected RTA statements. Ambiguous plans, warning-bearing statements, duplicate positions, mismatched PAN and reconciliation differences over INR 1 per line block import. Only conventional supported CAS cash flows qualify for holding XIRR. Results need independent reference checks. No profile score or investment suggestion is fabricated.
 
 Pending: vendor fixtures, authoritative plan mapping and public market data, portfolio returns and benchmark analytics, SIF look-through, scoring, recommendations, tax and exit-load logic, full reports, reminders, retention, operations and production hardening. The SQLite session currently holds a lock during import. Move parsing to isolated workers before multi-user rollout.
+
+## Mint Portfolio Valuation Report as on date
+
+The folio-level worksheet headed SCHEME / FOLIO NO / PURCHASE NAV / PURCHASE VALUE /
+CURRENT NAV / CURRENT VALUE / DIVIDEND / GAIN / AVG HOLDING DAYS /
+ABSOLUTE RETURN (%) / CAGR (%) is supported. A separate scheme-summary sheet is
+ignored to avoid double counting. Investor PAN must be printed and match the client.
+Reported grand totals for purchase value, current value, dividends and gains must reconcile.
+The derived snapshot preserves reported CAGR and absolute returns separately from XIRR.
+It does not infer units, risk profile or ISINs from this file. Ambiguous plans and options
+remain Unknown. CAS retains its actual ISIN and statement units and can carry Unknown
+plan/option labels until scheme mapping is available.
+
+Mint PDF import reads text-based, ruled folio tables with these same headers and a
+single grand total. It supports a PDF password. Unknown layouts, scanned pages, incomplete
+tables and mismatching totals are rejected. Synthetic PDF tests pass; a real Mint PDF
+export is still needed for vendor-specific PDF layout verification.

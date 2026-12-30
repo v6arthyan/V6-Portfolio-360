@@ -35,11 +35,18 @@ type Report = {
   notes: string;
   actions: Action[];
   next_review?: string;
+  purchase_value?: string;
+  dividend?: string;
+  gain?: string;
+  warnings?: string[];
   positions: {
     scheme: string;
     plan: string;
     option: string;
     value: string;
+    purchase_value?: string;
+    reported_cagr_pct?: string | null;
+    category?: string;
     xirr_pct: number | null;
   }[];
 };
@@ -60,6 +67,7 @@ export default function Internal() {
       { id: string; status: string; created: string }[]
     >([]),
     [report, show] = useState<Report | null>(null);
+  const [sourceType,setSourceType] = useState("CAS");
   const button = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ready || !button.current || !audience || token) return;
@@ -215,13 +223,16 @@ export default function Internal() {
                       <NativeSelect
                         name="source"
                         label="Import statement"
-                        data={["CAS", "Mint"]}
+                        value={sourceType}
+                        onChange={e=>setSourceType(e.currentTarget.value)}
+                        data={[{value:"CAS",label:"CAMS / KFintech CAS PDF"},{value:"Mint",label:"Investwell Mint Portfolio Valuation (Excel / PDF)"}]}
                       />
                       <input
                         required
                         type="file"
                         name="file"
-                        accept=".csv,.xlsx,.pdf"
+                        accept={sourceType==="CAS"?".pdf":".xlsx,.csv,.pdf"}
+                        key={sourceType}
                       />
                       <TextInput
                         type="password"
@@ -259,17 +270,17 @@ export default function Internal() {
                   <Text>
                     Mint risk profile · {report.profile || "Unavailable"}
                   </Text>
+                  {report.purchase_value!==undefined&&<Text>Purchase value ₹{report.purchase_value} · Gain ₹{report.gain} · Dividend ₹{report.dividend}</Text>}
+                  {report.warnings?.map(w=><Alert key={w} color="yellow">{w}</Alert>)}
                   <Table.ScrollContainer minWidth={500}>
                     <Table
                       data={{
-                        head: ["Holding", "Plan", "Value (₹)", "XIRR"],
+                        head: ["Holding", "Plan", "Value (₹)", ...(report.purchase_value!==undefined?["Purchase value (₹)","Reported CAGR"]:["XIRR"])],
                         body: report.positions.map((p) => [
                           p.scheme,
                           p.plan + " " + p.option,
                           p.value,
-                          p.xirr_pct === null
-                            ? "Unavailable"
-                            : p.xirr_pct + "%",
+                          ...(report.purchase_value!==undefined?[p.purchase_value??"Unavailable",p.reported_cagr_pct!=null?p.reported_cagr_pct+"%":"Unavailable"]:[p.xirr_pct === null ? "Unavailable" : p.xirr_pct + "%"]),
                         ]),
                       }}
                     />

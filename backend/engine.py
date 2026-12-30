@@ -5,6 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal as D
 from collections import defaultdict
 import casparser, openpyxl
+import mint_valuation
 
 
 def require(ok, message):
@@ -96,6 +97,24 @@ def mint(raw):
         )
 
 
+def import_snapshot(raw, source, password, pan):
+    if source == "CAS":
+        return analyse(cas(raw,password),pan,allow_unknown=True)
+    if raw.startswith(b"%PDF-"):
+        return mint_valuation.pdf(raw,password,pan)
+    if raw.startswith(b"PK"):
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            require(sum(i.file_size for i in z.infolist()) < 20000000,"Workbook too large")
+        with_book=openpyxl.load_workbook(io.BytesIO(raw),read_only=True,data_only=True,keep_links=False)
+        try:
+            for sheet in with_book:
+                if any(mint_valuation.is_header(r) for r in sheet.iter_rows(max_row=20,max_col=11,values_only=True)):
+                    return mint_valuation.workbook(with_book,pan)
+        finally:
+            with_book.close()
+    return analyse(mint(raw),pan)
+
+
 def cas(raw, password):
     doc = casparser.read_cas_pdf(io.BytesIO(raw), password)
     require(not getattr(doc, "parse_warnings", []), "CAS has parser warnings")
@@ -104,14 +123,14 @@ def cas(raw, password):
             v = s.valuation
             name = s.scheme.lower()
             plan = (
-                "Direct" if "direct" in name else "Regular" if "regular" in name else ""
+                "Direct" if "direct" in name else "Regular" if re.search(r"\breg(?:ular)?\b",name) else "Unknown"
             )
             option = (
                 "Growth"
-                if "growth" in name
+                if "growth" in name or "(g)" in name
                 else "IDCW"
                 if "idcw" in name or "dividend" in name
-                else ""
+                else "Unknown"
             )
             flows = [] if s.open == 0 and s.transactions else None
             if s.transactions:
@@ -153,7 +172,7 @@ def cas(raw, password):
             )
 
 
-def analyse(rows, pan):
+def analyse(rows, pan, *, allow_unknown=False):
     seen = set()
     positions = []
     dates = set()
@@ -180,7 +199,7 @@ def analyse(rows, pan):
         u, n, v = map(number, (r["units"], r["nav"], r["value"]))
         require(n > 0 and abs(u * n - v) <= D("1"), "Units × NAV does not match value")
         require(
-            r["plan"] in ("Regular", "Direct") and r["option"] in ("Growth", "IDCW"),
+            (r["plan"] in ("Regular", "Direct") or allow_unknown and r["plan"]=="Unknown") and (r["option"] in ("Growth", "IDCW") or allow_unknown and r["option"]=="Unknown"),
             "Unresolved plan or option",
         )
         total += v
@@ -218,4 +237,5 @@ def analyse(rows, pan):
         total=str(total),
         by_plan={k: str(v) for k, v in grouped.items()},
         health_score=None,
+        warnings=["Unlabelled plans or options require ISIN mapping before scheme comparisons."] if any(p["plan"]=="Unknown" or p["option"]=="Unknown" for p in positions) else [],
     )
