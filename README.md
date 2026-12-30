@@ -1,23 +1,27 @@
 # V6 Portfolio 360
 
-Interactive review prototype for V6 Arthgyan LLP. Next.js App Router, React, strict TypeScript, Mantine and Lucide. Use Node 24 and npm.
+Internal portfolio-review development project for V6 Arthgyan LLP. Next.js App Router, React, TypeScript, Mantine, Lucide; private Python FastAPI service. Use Node 24 and npm.
+
+## Public preview
+
+https://v6arthyan.github.io/V6-Portfolio-360/
+
+The public preview includes CAS PDF, Investwell Mint Excel/PDF, scheme matching, plan-level NAVs, consolidated scheme exposure, illustrative FIFO and SIP ledger, allocation scenario and report selection. Clients, holdings and costs are synthetic. Six plan-level records across five real schemes use the pinned AMFI MF/SIF NAV snapshot of 29 December 2026. Direct and Regular plans retain their respective NAVs. Research classifications are scheme-level examples, not V6 approvals.
+
+Official data references: [AMFI MF NAV](https://www.amfiindia.com/net-asset-value/nav-download) and [AMFI SIF NAV](https://www.amfiindia.com/sif/latest-nav/nav-download). This is not a live NAV feed. Benchmark, risk, overlap, health score and investor XIRR are not presented as calculated facts.
+
+## Local frontend
 
 ```sh
 npm ci
+npm run typecheck
 npm run dev
 ```
 
-Open http://localhost:3000. For production-mode testing run npm run build followed by npm start. Run npm run typecheck for static checks.
+Open http://localhost:3000. For production-mode testing run `npm run build` followed by `npm start`. For the Pages export use `GITHUB_PAGES=true npm run build`.
 
-## Demo walkthrough
+## Private workspace
 
-1. Choose New review, a fictional client and CAS or Investwell Mint. Confirm the sample holdings.
-2. Inspect overlap, move the equity-to-debt slider and prepare a report. Choose sections and print to PDF.
-3. Finalise to schedule the next meeting. Change the date or mark the action complete.
-4. Switch to Management to filter branches and edit sample scheme classifications. Super Admin adds an access preview.
+See [backend/README.md](backend/README.md) for private deployment instructions. M04 statement ingestion, M05 market data and M06 holdings/ledger engine are implemented in the backend. Real statements require a configured private service; the public demo does not ingest them. The role picker is a view simulation, not authentication. Do not commit or enter real investor data or credentials into the public preview. Google Workspace access and production hosting must be configured separately.
 
-## Boundaries
-
-Public demo source. Never commit credentials, statements or real investor records. The role picker simulates views and provides no access control. Records and ratings persist only in this browser. Clear site data to reset them. One editable review per fictional client.
-
-No live file ingestion, market feeds, orders, Google login or secure database. All scores, overlap, returns and sample SIF exposures are fixtures. The slider recalculates product allocations and transfer values only. Tax and load estimates are excluded. Production integration follows design approval.
+To regenerate the public fixture from pinned official text feeds, run `python scripts/generate_demo.py /path/NAVAll.txt /path/SIF_NAVAll.txt` from the repository root with backend dependencies installed. The generator uses no client statement files.

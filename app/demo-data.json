@@ -1,0 +1,1357 @@
+{
+  "asOf": "2026-12-29",
+  "funds": [
+    {
+      "code": "118955",
+      "day": "2026-12-29",
+      "amc": "HDFC Mutual Fund",
+      "category": "Open Ended Schemes(Equity Scheme - Flexi Cap Fund)",
+      "name": "HDFC Flexi Cap Fund",
+      "plan": "Direct",
+      "option": "Growth",
+      "isin": "INF179K01UT0",
+      "nav": "2425.939",
+      "kind": "MF",
+      "product": "Equity funds"
+    },
+    {
+      "code": "101762",
+      "day": "2026-12-29",
+      "amc": "HDFC Mutual Fund",
+      "category": "Open Ended Schemes(Equity Scheme - Flexi Cap Fund)",
+      "name": "HDFC Flexi Cap Fund",
+      "plan": "Regular",
+      "option": "Growth",
+      "isin": "INF179K01608",
+      "nav": "2198.571",
+      "kind": "MF",
+      "product": "Equity funds"
+    },
+    {
+      "code": "108466",
+      "day": "2026-12-29",
+      "amc": "ICICI Prudential Mutual Fund",
+      "category": "Open Ended Schemes(Equity Scheme - Large Cap Fund)",
+      "name": "ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund)",
+      "plan": "Regular",
+      "option": "Growth",
+      "isin": "INF109K01BL4",
+      "nav": "111.86",
+      "kind": "MF",
+      "product": "Equity funds"
+    },
+    {
+      "code": "128628",
+      "day": "2026-12-29",
+      "amc": "HDFC Mutual Fund",
+      "category": "Open Ended Schemes(Debt Scheme - Banking and PSU Fund)",
+      "name": "HDFC Banking and PSU Debt Fund",
+      "plan": "Regular",
+      "option": "Growth",
+      "isin": "INF179KA1JC4",
+      "nav": "24.478",
+      "kind": "MF",
+      "product": "Debt funds"
+    },
+    {
+      "code": "115934",
+      "day": "2026-12-29",
+      "amc": "HDFC Mutual Fund",
+      "category": "Open Ended Schemes(Other Scheme - FoF Domestic)",
+      "name": "HDFC Gold ETF Fund of Fund",
+      "plan": "Regular",
+      "option": "Growth",
+      "isin": "INF179K01LC5",
+      "nav": "36.7959",
+      "kind": "MF",
+      "product": "Gold funds"
+    },
+    {
+      "code": "SIF-192",
+      "day": "2026-12-29",
+      "amc": "H-SIF",
+      "category": "Interval Fund Schemes(Hybrid Investment Strategies - Hybrid Long-Short Fund)",
+      "name": "H-SIF Hybrid Long-Short Fund",
+      "plan": "Regular",
+      "option": "Growth",
+      "isin": "INF179K30045",
+      "nav": "9.9149",
+      "kind": "SIF",
+      "product": "Hybrid SIF"
+    }
+  ],
+  "clients": [
+    {
+      "id": 0,
+      "name": "Demo Investor 01",
+      "value": 90.0000185,
+      "branch": "Lucknow",
+      "rm": "RM 01",
+      "date": "2026-12-26",
+      "weights": [
+        18,
+        14,
+        22,
+        20,
+        10,
+        16
+      ],
+      "holdings": [
+        {
+          "units": "667.783",
+          "value": "1620000.82",
+          "cost": "1594080.81",
+          "gain": "25920.01",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "400.670",
+              "cost": "952560.96"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "267.113",
+              "cost": "641519.85"
+            }
+          ]
+        },
+        {
+          "units": "573.100",
+          "value": "1260001.04",
+          "cost": "1239841.02",
+          "gain": "20160.02",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "343.860",
+              "cost": "740880.61"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "229.240",
+              "cost": "498960.41"
+            }
+          ]
+        },
+        {
+          "units": "17700.697",
+          "value": "1979999.97",
+          "cost": "1948319.97",
+          "gain": "31680.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "10620.418",
+              "cost": "1164239.96"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "7080.279",
+              "cost": "784080.01"
+            }
+          ]
+        },
+        {
+          "units": "73535.420",
+          "value": "1800000.01",
+          "cost": "1771200.01",
+          "gain": "28800.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "44121.252",
+              "cost": "1058400.01"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "29414.168",
+              "cost": "712800.00"
+            }
+          ]
+        },
+        {
+          "units": "24459.247",
+          "value": "900000.01",
+          "cost": "885600.01",
+          "gain": "14400.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "14675.548",
+              "cost": "529200.00"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "9783.699",
+              "cost": "356400.01"
+            }
+          ]
+        },
+        {
+          "units": "145235.958",
+          "value": "1440000.00",
+          "cost": "1416960.00",
+          "gain": "23040.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "87141.575",
+              "cost": "846720.00"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "58094.383",
+              "cost": "570240.00"
+            }
+          ]
+        }
+      ],
+      "valuation": {
+        "scheme_groups": [
+          {
+            "name": "HDFC Flexi Cap Fund",
+            "identity": "AMFI",
+            "value": "2880001.86",
+            "weight_pct": 32.0,
+            "plans": {
+              "Direct": "1620000.82",
+              "Regular": "1260001.04"
+            },
+            "holdings": [
+              0,
+              1
+            ]
+          },
+          {
+            "name": "ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund)",
+            "identity": "AMFI",
+            "value": "1979999.97",
+            "weight_pct": 22.0,
+            "plans": {
+              "Regular": "1979999.97"
+            },
+            "holdings": [
+              2
+            ]
+          },
+          {
+            "name": "HDFC Banking and PSU Debt Fund",
+            "identity": "AMFI",
+            "value": "1800000.01",
+            "weight_pct": 20.0,
+            "plans": {
+              "Regular": "1800000.01"
+            },
+            "holdings": [
+              3
+            ]
+          },
+          {
+            "name": "H-SIF Hybrid Long-Short Fund",
+            "identity": "AMFI",
+            "value": "1440000.00",
+            "weight_pct": 16.0,
+            "plans": {
+              "Regular": "1440000.00"
+            },
+            "holdings": [
+              5
+            ]
+          },
+          {
+            "name": "HDFC Gold ETF Fund of Fund",
+            "identity": "AMFI",
+            "value": "900000.01",
+            "weight_pct": 10.0,
+            "plans": {
+              "Regular": "900000.01"
+            },
+            "holdings": [
+              4
+            ]
+          }
+        ],
+        "fifo_remaining_cost": "8856001.82",
+        "realised_gain": "0.00",
+        "unrealised_gain": "144000.03",
+        "net_external_contributions": "8856001.82",
+        "sip": {
+          "months": [
+            {
+              "month": "2026-12",
+              "amount": "1924560.27"
+            }
+          ],
+          "total": "1924560.27",
+          "months_without_recorded_sip": [],
+          "coverage": "full supplied ledgers"
+        },
+        "ledger_coverage": {
+          "reconciled": 6,
+          "total": 6,
+          "value": "9000001.85"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "name": "Demo Investor 02",
+      "value": 119.9999999,
+      "branch": "Lucknow",
+      "rm": "RM 01",
+      "date": "2027-01-09",
+      "weights": [
+        19,
+        14,
+        21,
+        20,
+        10,
+        16
+      ],
+      "holdings": [
+        {
+          "units": "939.842",
+          "value": "2279999.36",
+          "cost": "2243519.38",
+          "gain": "36479.98",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "563.905",
+              "cost": "1340639.15"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "375.937",
+              "cost": "902880.23"
+            }
+          ]
+        },
+        {
+          "units": "764.133",
+          "value": "1680000.65",
+          "cost": "1653120.64",
+          "gain": "26880.01",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "458.480",
+              "cost": "987840.82"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "305.653",
+              "cost": "665279.82"
+            }
+          ]
+        },
+        {
+          "units": "22528.160",
+          "value": "2519999.98",
+          "cost": "2479679.98",
+          "gain": "40320.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "13516.896",
+              "cost": "1481759.99"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "9011.264",
+              "cost": "997919.99"
+            }
+          ]
+        },
+        {
+          "units": "98047.226",
+          "value": "2400000.00",
+          "cost": "2361600.00",
+          "gain": "38400.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "58828.336",
+              "cost": "1411200.01"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "39218.890",
+              "cost": "950399.99"
+            }
+          ]
+        },
+        {
+          "units": "32612.329",
+          "value": "1200000.00",
+          "cost": "1180799.99",
+          "gain": "19200.01",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "19567.397",
+              "cost": "705599.98"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "13044.932",
+              "cost": "475200.01"
+            }
+          ]
+        },
+        {
+          "units": "193647.944",
+          "value": "1920000.00",
+          "cost": "1889280.00",
+          "gain": "30720.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "116188.766",
+              "cost": "1128960.00"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "77459.178",
+              "cost": "760320.00"
+            }
+          ]
+        }
+      ],
+      "valuation": {
+        "scheme_groups": [
+          {
+            "name": "HDFC Flexi Cap Fund",
+            "identity": "AMFI",
+            "value": "3960000.01",
+            "weight_pct": 33.0,
+            "plans": {
+              "Direct": "2279999.36",
+              "Regular": "1680000.65"
+            },
+            "holdings": [
+              0,
+              1
+            ]
+          },
+          {
+            "name": "ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund)",
+            "identity": "AMFI",
+            "value": "2519999.98",
+            "weight_pct": 21.0,
+            "plans": {
+              "Regular": "2519999.98"
+            },
+            "holdings": [
+              2
+            ]
+          },
+          {
+            "name": "HDFC Banking and PSU Debt Fund",
+            "identity": "AMFI",
+            "value": "2400000.00",
+            "weight_pct": 20.0,
+            "plans": {
+              "Regular": "2400000.00"
+            },
+            "holdings": [
+              3
+            ]
+          },
+          {
+            "name": "H-SIF Hybrid Long-Short Fund",
+            "identity": "AMFI",
+            "value": "1920000.00",
+            "weight_pct": 16.0,
+            "plans": {
+              "Regular": "1920000.00"
+            },
+            "holdings": [
+              5
+            ]
+          },
+          {
+            "name": "HDFC Gold ETF Fund of Fund",
+            "identity": "AMFI",
+            "value": "1200000.00",
+            "weight_pct": 10.0,
+            "plans": {
+              "Regular": "1200000.00"
+            },
+            "holdings": [
+              4
+            ]
+          }
+        ],
+        "fifo_remaining_cost": "11807999.99",
+        "realised_gain": "0.00",
+        "unrealised_gain": "192000.00",
+        "net_external_contributions": "11807999.99",
+        "sip": {
+          "months": [
+            {
+              "month": "2026-12",
+              "amount": "2566080.04"
+            }
+          ],
+          "total": "2566080.04",
+          "months_without_recorded_sip": [],
+          "coverage": "full supplied ledgers"
+        },
+        "ledger_coverage": {
+          "reconciled": 6,
+          "total": 6,
+          "value": "11999999.99"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "Demo Investor 03",
+      "value": 99.9999935,
+      "branch": "Lucknow",
+      "rm": "RM 01",
+      "date": "2026-12-30",
+      "weights": [
+        20,
+        14,
+        20,
+        20,
+        10,
+        16
+      ],
+      "holdings": [
+        {
+          "units": "824.423",
+          "value": "1999999.91",
+          "cost": "1967999.90",
+          "gain": "32000.01",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "494.654",
+              "cost": "1176000.42"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "329.769",
+              "cost": "791999.48"
+            }
+          ]
+        },
+        {
+          "units": "636.777",
+          "value": "1399999.45",
+          "cost": "1377599.46",
+          "gain": "22399.99",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "382.066",
+              "cost": "823199.24"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "254.711",
+              "cost": "554400.22"
+            }
+          ]
+        },
+        {
+          "units": "17879.492",
+          "value": "1999999.98",
+          "cost": "1967999.97",
+          "gain": "32000.01",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "10727.695",
+              "cost": "1175999.96"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "7151.797",
+              "cost": "792000.01"
+            }
+          ]
+        },
+        {
+          "units": "81706.022",
+          "value": "2000000.01",
+          "cost": "1968000.01",
+          "gain": "32000.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "49023.613",
+              "cost": "1176000.00"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "32682.409",
+              "cost": "792000.01"
+            }
+          ]
+        },
+        {
+          "units": "27176.941",
+          "value": "1000000.00",
+          "cost": "984000.01",
+          "gain": "15999.99",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "16306.165",
+              "cost": "588000.02"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "10870.776",
+              "cost": "395999.99"
+            }
+          ]
+        },
+        {
+          "units": "161373.287",
+          "value": "1600000.00",
+          "cost": "1574400.00",
+          "gain": "25600.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "96823.972",
+              "cost": "940800.00"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "64549.315",
+              "cost": "633600.00"
+            }
+          ]
+        }
+      ],
+      "valuation": {
+        "scheme_groups": [
+          {
+            "name": "HDFC Flexi Cap Fund",
+            "identity": "AMFI",
+            "value": "3399999.36",
+            "weight_pct": 34.0,
+            "plans": {
+              "Direct": "1999999.91",
+              "Regular": "1399999.45"
+            },
+            "holdings": [
+              0,
+              1
+            ]
+          },
+          {
+            "name": "HDFC Banking and PSU Debt Fund",
+            "identity": "AMFI",
+            "value": "2000000.01",
+            "weight_pct": 20.0,
+            "plans": {
+              "Regular": "2000000.01"
+            },
+            "holdings": [
+              3
+            ]
+          },
+          {
+            "name": "ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund)",
+            "identity": "AMFI",
+            "value": "1999999.98",
+            "weight_pct": 20.0,
+            "plans": {
+              "Regular": "1999999.98"
+            },
+            "holdings": [
+              2
+            ]
+          },
+          {
+            "name": "H-SIF Hybrid Long-Short Fund",
+            "identity": "AMFI",
+            "value": "1600000.00",
+            "weight_pct": 16.0,
+            "plans": {
+              "Regular": "1600000.00"
+            },
+            "holdings": [
+              5
+            ]
+          },
+          {
+            "name": "HDFC Gold ETF Fund of Fund",
+            "identity": "AMFI",
+            "value": "1000000.00",
+            "weight_pct": 10.0,
+            "plans": {
+              "Regular": "1000000.00"
+            },
+            "holdings": [
+              4
+            ]
+          }
+        ],
+        "fifo_remaining_cost": "9839999.35",
+        "realised_gain": "0.00",
+        "unrealised_gain": "160000.00",
+        "net_external_contributions": "9839999.35",
+        "sip": {
+          "months": [
+            {
+              "month": "2026-12",
+              "amount": "2138399.71"
+            }
+          ],
+          "total": "2138399.71",
+          "months_without_recorded_sip": [],
+          "coverage": "full supplied ledgers"
+        },
+        "ledger_coverage": {
+          "reconciled": 6,
+          "total": 6,
+          "value": "9999999.35"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "Demo Investor 04",
+      "value": 125.0000037,
+      "branch": "Gorakhpur",
+      "rm": "RM 02",
+      "date": "2027-01-12",
+      "weights": [
+        21,
+        14,
+        19,
+        20,
+        10,
+        16
+      ],
+      "holdings": [
+        {
+          "units": "1082.055",
+          "value": "2624999.42",
+          "cost": "2582999.43",
+          "gain": "41999.99",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "649.233",
+              "cost": "1543499.66"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "432.822",
+              "cost": "1039499.77"
+            }
+          ]
+        },
+        {
+          "units": "795.972",
+          "value": "1750000.96",
+          "cost": "1722000.94",
+          "gain": "28000.02",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "477.583",
+              "cost": "1029000.13"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "318.389",
+              "cost": "693000.81"
+            }
+          ]
+        },
+        {
+          "units": "21231.897",
+          "value": "2375000.00",
+          "cost": "2337000.00",
+          "gain": "38000.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "12739.138",
+              "cost": "1396499.98"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "8492.759",
+              "cost": "940500.02"
+            }
+          ]
+        },
+        {
+          "units": "102132.527",
+          "value": "2500000.00",
+          "cost": "2459999.99",
+          "gain": "40000.01",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "61279.516",
+              "cost": "1469999.99"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "40853.011",
+              "cost": "990000.00"
+            }
+          ]
+        },
+        {
+          "units": "33971.176",
+          "value": "1249999.99",
+          "cost": "1229999.99",
+          "gain": "20000.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "20382.706",
+              "cost": "735000.01"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "13588.470",
+              "cost": "494999.98"
+            }
+          ]
+        },
+        {
+          "units": "201716.608",
+          "value": "2000000.00",
+          "cost": "1968000.00",
+          "gain": "32000.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "121029.965",
+              "cost": "1176000.00"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "80686.643",
+              "cost": "792000.00"
+            }
+          ]
+        }
+      ],
+      "valuation": {
+        "scheme_groups": [
+          {
+            "name": "HDFC Flexi Cap Fund",
+            "identity": "AMFI",
+            "value": "4375000.38",
+            "weight_pct": 35.0,
+            "plans": {
+              "Direct": "2624999.42",
+              "Regular": "1750000.96"
+            },
+            "holdings": [
+              0,
+              1
+            ]
+          },
+          {
+            "name": "HDFC Banking and PSU Debt Fund",
+            "identity": "AMFI",
+            "value": "2500000.00",
+            "weight_pct": 20.0,
+            "plans": {
+              "Regular": "2500000.00"
+            },
+            "holdings": [
+              3
+            ]
+          },
+          {
+            "name": "ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund)",
+            "identity": "AMFI",
+            "value": "2375000.00",
+            "weight_pct": 19.0,
+            "plans": {
+              "Regular": "2375000.00"
+            },
+            "holdings": [
+              2
+            ]
+          },
+          {
+            "name": "H-SIF Hybrid Long-Short Fund",
+            "identity": "AMFI",
+            "value": "2000000.00",
+            "weight_pct": 16.0,
+            "plans": {
+              "Regular": "2000000.00"
+            },
+            "holdings": [
+              5
+            ]
+          },
+          {
+            "name": "HDFC Gold ETF Fund of Fund",
+            "identity": "AMFI",
+            "value": "1249999.99",
+            "weight_pct": 10.0,
+            "plans": {
+              "Regular": "1249999.99"
+            },
+            "holdings": [
+              4
+            ]
+          }
+        ],
+        "fifo_remaining_cost": "12300000.35",
+        "realised_gain": "0.00",
+        "unrealised_gain": "200000.02",
+        "net_external_contributions": "12300000.35",
+        "sip": {
+          "months": [
+            {
+              "month": "2026-12",
+              "amount": "2673000.60"
+            }
+          ],
+          "total": "2673000.60",
+          "months_without_recorded_sip": [],
+          "coverage": "full supplied ledgers"
+        },
+        "ledger_coverage": {
+          "reconciled": 6,
+          "total": 6,
+          "value": "12500000.37"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "name": "Demo Investor 05",
+      "value": 150.000003,
+      "branch": "Gorakhpur",
+      "rm": "RM 02",
+      "date": "2026-12-24",
+      "weights": [
+        22,
+        14,
+        18,
+        20,
+        10,
+        16
+      ],
+      "holdings": [
+        {
+          "units": "1360.298",
+          "value": "3299999.97",
+          "cost": "3247199.97",
+          "gain": "52800.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "816.179",
+              "cost": "1940400.46"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "544.119",
+              "cost": "1306799.51"
+            }
+          ]
+        },
+        {
+          "units": "955.166",
+          "value": "2100000.27",
+          "cost": "2066400.26",
+          "gain": "33600.01",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "573.100",
+              "cost": "1234801.02"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "382.066",
+              "cost": "831599.24"
+            }
+          ]
+        },
+        {
+          "units": "24137.315",
+          "value": "2700000.06",
+          "cost": "2656800.05",
+          "gain": "43200.01",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "14482.389",
+              "cost": "1587600.03"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "9654.926",
+              "cost": "1069200.02"
+            }
+          ]
+        },
+        {
+          "units": "122559.033",
+          "value": "3000000.01",
+          "cost": "2952000.01",
+          "gain": "48000.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "73535.420",
+              "cost": "1764000.01"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "49023.613",
+              "cost": "1188000.00"
+            }
+          ]
+        },
+        {
+          "units": "40765.411",
+          "value": "1499999.99",
+          "cost": "1475999.99",
+          "gain": "24000.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "24459.247",
+              "cost": "882000.01"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "16306.164",
+              "cost": "593999.98"
+            }
+          ]
+        },
+        {
+          "units": "242059.930",
+          "value": "2400000.00",
+          "cost": "2361600.00",
+          "gain": "38400.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "145235.958",
+              "cost": "1411200.00"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "96823.972",
+              "cost": "950400.00"
+            }
+          ]
+        }
+      ],
+      "valuation": {
+        "scheme_groups": [
+          {
+            "name": "HDFC Flexi Cap Fund",
+            "identity": "AMFI",
+            "value": "5400000.24",
+            "weight_pct": 36.0,
+            "plans": {
+              "Direct": "3299999.97",
+              "Regular": "2100000.27"
+            },
+            "holdings": [
+              0,
+              1
+            ]
+          },
+          {
+            "name": "HDFC Banking and PSU Debt Fund",
+            "identity": "AMFI",
+            "value": "3000000.01",
+            "weight_pct": 20.0,
+            "plans": {
+              "Regular": "3000000.01"
+            },
+            "holdings": [
+              3
+            ]
+          },
+          {
+            "name": "ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund)",
+            "identity": "AMFI",
+            "value": "2700000.06",
+            "weight_pct": 18.0,
+            "plans": {
+              "Regular": "2700000.06"
+            },
+            "holdings": [
+              2
+            ]
+          },
+          {
+            "name": "H-SIF Hybrid Long-Short Fund",
+            "identity": "AMFI",
+            "value": "2400000.00",
+            "weight_pct": 16.0,
+            "plans": {
+              "Regular": "2400000.00"
+            },
+            "holdings": [
+              5
+            ]
+          },
+          {
+            "name": "HDFC Gold ETF Fund of Fund",
+            "identity": "AMFI",
+            "value": "1499999.99",
+            "weight_pct": 10.0,
+            "plans": {
+              "Regular": "1499999.99"
+            },
+            "holdings": [
+              4
+            ]
+          }
+        ],
+        "fifo_remaining_cost": "14760000.28",
+        "realised_gain": "0.00",
+        "unrealised_gain": "240000.02",
+        "net_external_contributions": "14760000.28",
+        "sip": {
+          "months": [
+            {
+              "month": "2026-12",
+              "amount": "3207598.77"
+            }
+          ],
+          "total": "3207598.77",
+          "months_without_recorded_sip": [],
+          "coverage": "full supplied ledgers"
+        },
+        "ledger_coverage": {
+          "reconciled": 6,
+          "total": 6,
+          "value": "15000000.30"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "name": "Demo Investor 06",
+      "value": 180.0000064,
+      "branch": "Gorakhpur",
+      "rm": "RM 02",
+      "date": "2027-01-05",
+      "weights": [
+        23,
+        14,
+        17,
+        20,
+        10,
+        16
+      ],
+      "holdings": [
+        {
+          "units": "1706.556",
+          "value": "4140000.76",
+          "cost": "4073760.74",
+          "gain": "66240.02",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "1023.934",
+              "cost": "2434321.40"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "682.622",
+              "cost": "1639439.34"
+            }
+          ]
+        },
+        {
+          "units": "1146.199",
+          "value": "2519999.88",
+          "cost": "2479679.89",
+          "gain": "40319.99",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "687.719",
+              "cost": "1481759.07"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "458.480",
+              "cost": "997920.82"
+            }
+          ]
+        },
+        {
+          "units": "27355.623",
+          "value": "3059999.99",
+          "cost": "3011039.99",
+          "gain": "48960.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "16413.374",
+              "cost": "1799280.02"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "10942.249",
+              "cost": "1211759.97"
+            }
+          ]
+        },
+        {
+          "units": "147070.839",
+          "value": "3600000.00",
+          "cost": "3542400.00",
+          "gain": "57600.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "88242.503",
+              "cost": "2116799.99"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "58828.336",
+              "cost": "1425600.01"
+            }
+          ]
+        },
+        {
+          "units": "48918.494",
+          "value": "1800000.01",
+          "cost": "1771200.01",
+          "gain": "28800.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "29351.096",
+              "cost": "1058399.99"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "19567.398",
+              "cost": "712800.02"
+            }
+          ]
+        },
+        {
+          "units": "290471.916",
+          "value": "2880000.00",
+          "cost": "2833920.00",
+          "gain": "46080.00",
+          "lots": [
+            {
+              "date": "2026-11-10",
+              "units": "174283.150",
+              "cost": "1693440.00"
+            },
+            {
+              "date": "2026-12-10",
+              "units": "116188.766",
+              "cost": "1140480.00"
+            }
+          ]
+        }
+      ],
+      "valuation": {
+        "scheme_groups": [
+          {
+            "name": "HDFC Flexi Cap Fund",
+            "identity": "AMFI",
+            "value": "6660000.64",
+            "weight_pct": 37.0,
+            "plans": {
+              "Direct": "4140000.76",
+              "Regular": "2519999.88"
+            },
+            "holdings": [
+              0,
+              1
+            ]
+          },
+          {
+            "name": "HDFC Banking and PSU Debt Fund",
+            "identity": "AMFI",
+            "value": "3600000.00",
+            "weight_pct": 20.0,
+            "plans": {
+              "Regular": "3600000.00"
+            },
+            "holdings": [
+              3
+            ]
+          },
+          {
+            "name": "ICICI Prudential Large Cap Fund (erstwhile Bluechip Fund)",
+            "identity": "AMFI",
+            "value": "3059999.99",
+            "weight_pct": 17.0,
+            "plans": {
+              "Regular": "3059999.99"
+            },
+            "holdings": [
+              2
+            ]
+          },
+          {
+            "name": "H-SIF Hybrid Long-Short Fund",
+            "identity": "AMFI",
+            "value": "2880000.00",
+            "weight_pct": 16.0,
+            "plans": {
+              "Regular": "2880000.00"
+            },
+            "holdings": [
+              5
+            ]
+          },
+          {
+            "name": "HDFC Gold ETF Fund of Fund",
+            "identity": "AMFI",
+            "value": "1800000.01",
+            "weight_pct": 10.0,
+            "plans": {
+              "Regular": "1800000.01"
+            },
+            "holdings": [
+              4
+            ]
+          }
+        ],
+        "fifo_remaining_cost": "17712000.63",
+        "realised_gain": "0.00",
+        "unrealised_gain": "288000.01",
+        "net_external_contributions": "17712000.63",
+        "sip": {
+          "months": [
+            {
+              "month": "2026-12",
+              "amount": "3849120.13"
+            }
+          ],
+          "total": "3849120.13",
+          "months_without_recorded_sip": [],
+          "coverage": "full supplied ledgers"
+        },
+        "ledger_coverage": {
+          "reconciled": 6,
+          "total": 6,
+          "value": "18000000.64"
+        }
+      }
+    }
+  ]
+}

@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useLocalStorage } from "@mantine/hooks";
 import {
+  Alert,
   Avatar,
   Badge,
   Box,
@@ -26,16 +28,16 @@ import {
   CheckCircle,
 } from "lucide-react";
 import ReviewPanel, { Breakdown, GridTable } from "./ReviewPanel";
-import { clients, funds, initial, money, Review } from "./model";
+import { asOf, clients, funds, schemes, initial, money, Review } from "./model";
 
 export default function Workspace() {
   const [reviews, setReviews] = useLocalStorage({
-    key: "v6-demo-reviews",
+    key: "v6-demo-reviews-m06",
     defaultValue: initial,
   });
   const [ratings, setRatings] = useLocalStorage<string[]>({
-    key: "v6-demo-ratings",
-    defaultValue: funds.map((_, i) => (i === 1 ? "Watchlist" : "Approved")),
+    key: "v6-demo-ratings-m06",
+    defaultValue: funds.map(() => "Not reviewed"),
   });
   const [role, setRole] = useState("RM"),
     [branch, setBranch] = useState("All branches"),
@@ -47,7 +49,7 @@ export default function Workspace() {
   const list = clients.filter((c) =>
     manager
       ? branch === "All branches" || branch === c.branch
-      : c.rm === "Riya",
+      : c.rm === "RM 01",
   );
   const completed = list.filter((c) => reviews[c.id].status === "Final");
   const due = list.filter(
@@ -58,6 +60,7 @@ export default function Workspace() {
     "Dashboard",
     "Clients",
     "Follow-ups",
+    "Market data",
     ...(manager ? ["Research"] : []),
     ...(role === "Super Admin" ? ["Access"] : []),
   ];
@@ -89,7 +92,7 @@ export default function Workspace() {
           />
         </Group>
         <GridTable
-          head={["Client", "Value", "Health", "Review date", "Status", ""]}
+          head={["Sample investor", "Statement value", "Holdings", "Review date", "Status", ""]}
           body={filtered.map((c) => {
             const r = reviews[c.id];
             return [
@@ -102,13 +105,7 @@ export default function Workspace() {
                 )}
               </Box>,
               money(c.value),
-              <Badge
-                key="score"
-                color={c.score < 70 ? "orange" : "teal"}
-                variant="light"
-              >
-                {c.score}/100
-              </Badge>,
+              <Badge key="coverage" color="blue" variant="light">6 plans</Badge>,
               r.date,
               r.status,
               <Button
@@ -176,16 +173,19 @@ export default function Workspace() {
       </Box>
       <Container size="xl" py="xl">
         <Stack gap="lg">
+          <Alert color="blue" variant="light" title="Public preview · Real scheme reference, fictional investor data">
+            Includes M04–M06 workflows. Client uploads and secure records belong in the private deployment. <Link href="/internal">Private workspace</Link>
+          </Alert>
           <Group justify="space-between">
             <Box>
               <Text size="sm" c="dimmed">
-                30 Dec 2026 · Demo only · Use fictional data
+                NAV reference · 29 Dec 2026 · Synthetic portfolio preview
               </Text>
               <Title order={1} c="#142e4f">
                 {view === "Dashboard"
                   ? manager
                     ? "Management overview"
-                    : "Welcome back, Riya"
+                    : "RM review workspace"
                   : view}
               </Title>
             </Box>
@@ -254,14 +254,14 @@ export default function Workspace() {
                 </style>
                 {queue}
                 <Paper withBorder p="lg">
-                  <Title order={3}>Portfolio health</Title>
+                  <Title order={3}>Review progress</Title>
                   <Breakdown
                     title={list.length + " clients"}
-                    labels={["80–100", "70–79", "Below 70"]}
+                    labels={["Completed", "Draft", "Due"]}
                     values={[
-                      list.filter((c) => c.score >= 80).length,
-                      list.filter((c) => c.score >= 70 && c.score < 80).length,
-                      list.filter((c) => c.score < 70).length,
+                      list.filter((c) => reviews[c.id].status === "Final").length,
+                      list.filter((c) => reviews[c.id].status === "Draft").length,
+                      list.filter((c) => reviews[c.id].status === "Due").length,
                     ]}
                   />
                 </Paper>
@@ -337,15 +337,29 @@ export default function Workspace() {
               </Stack>
             </Paper>
           )}
+          {view === "Market data" && (
+            <Stack>
+              <SimpleGrid cols={{base:1,sm:3}}>
+                {["MF NAV reference","SIF NAV reference","Market-data coverage"].map((t,i)=><Paper key={t} withBorder p="lg"><Text size="sm" c="dimmed">{t}</Text><Title order={3} mt={4}>{i===2?"6 plan records":asOf}</Title><Text size="xs" c="dimmed">{i===2?"Verified sample selection":"Pinned AMFI reference for demo"}</Text></Paper>)}
+              </SimpleGrid>
+              <Paper withBorder p="lg"><Stack><Group justify="space-between"><Title order={3}>AMFI scheme master preview</Title><Badge color="teal" variant="light">Verified reference</Badge></Group>
+               <Text size="sm" c="dimmed">Official NAV snapshot, not a live feed. Private management users can refresh MF/SIF and upload historical text batches.</Text>
+               <GridTable head={["Scheme","AMC / strategy provider","Plan","Option","AMFI code","ISIN","NAV (₹)","NAV date"]} body={schemes.map(s=>[s.name,s.amc,s.plan,s.option,s.code,s.isin,Number(s.nav).toLocaleString("en-IN",{maximumFractionDigits:4}),s.day])}/>
+               <Group><Button component="a" href="https://www.amfiindia.com/net-asset-value/nav-download" target="_blank" rel="noreferrer" variant="light">AMFI MF data</Button><Button component="a" href="https://www.amfiindia.com/sif/latest-nav/nav-download" target="_blank" rel="noreferrer" variant="light">AMFI SIF data</Button></Group>
+              </Stack></Paper>
+              <Paper withBorder p="lg"><Title order={4}>Development coverage</Title><GridTable head={["Module","Availability"]} body={[["M04 · CAS / Mint Excel / Mint PDF","Validated private parser"],["M05 · NAV master / historical batches","Implemented private backend"],["M06 · Holdings / valuation / cash flow","Implemented private backend"],["M07 · Benchmark and risk analytics","Pending"],["M08 · Overlap and SIF exposures","Pending"],["M09 · Health score","Pending"]]}/></Paper>
+            </Stack>
+          )}
           {view === "Research" && (
             <Paper p="lg" withBorder>
               <Stack>
+                <Title order={3}>Scheme research workspace</Title><Text size="sm" c="dimmed">Example classifications for UI testing only. No scheme has been approved by V6 management here.</Text>
                 {funds.map((f, i) => (
                   <Group key={f} justify="space-between">
                     {f}
                     <NativeSelect
                       aria-label={f}
-                      data={["Approved", "Watchlist", "Restricted"]}
+                      data={["Not reviewed", "Approved", "Watchlist", "Restricted"]}
                       value={ratings[i]}
                       onChange={(e) =>
                         setRatings(
@@ -364,17 +378,16 @@ export default function Workspace() {
               <GridTable
                 head={["Employee", "Role", "Scope"]}
                 body={[
-                  ["Riya", "RM", "Assigned clients"],
-                  ["Aman", "RM", "Assigned clients"],
-                  ["Neha", "Management", "All clients"],
-                  ["Dev", "Super Admin", "System settings"],
+                  ["RM 01", "RM", "Assigned clients"],
+                  ["RM 02", "RM", "Assigned clients"],
+                  ["Demo Manager", "Management", "All clients"],
+                  ["Demo Admin", "Super Admin", "System settings"],
                 ]}
               />
             </Paper>
           )}
           <Text ta="center" size="xs" c="dimmed">
-            V6 Arthgyan LLP · Simulated imports and analytics · Demo edits stay
-            in this browser
+            V6 Arthgyan LLP · AMFI reference snapshot · Synthetic investor records · Demo edits stay in your browser
           </Text>
         </Stack>
       </Container>
