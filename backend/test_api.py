@@ -176,4 +176,29 @@ class Flow(unittest.TestCase):
         self.assertEqual(covered.json()["exposure"]["coverage_pct"],100)
         self.assertEqual(covered.json()["exposure"]["stocks"][0]["long_pct"],80)
         login("a")
+        from health import DEFAULT
+        import copy
+        rules=copy.deepcopy(DEFAULT)
+        # A single enabled metric demonstrates deliberate policy configuration.
+        for k in rules:rules[k]["weight"]=100 if k=="scheme_concentration" else 0
+        hp={"name":"Synthetic diagnostic policy","period":"3Y","rules":rules,"approved":True}
+        self.assertEqual(client.post("/health/policies",json=hp).status_code,403)
+        login("admin")
+        self.assertEqual(client.post("/health/policies",json=dict(hp,approved=False)).status_code,422)
+        policy=client.post("/health/policies",json=hp)
+        self.assertEqual(policy.status_code,200)
+        pid=policy.json()["id"]
+        login("b")
+        self.assertEqual(client.post(su+"/health",json={"version":9,"policy_id":pid}).status_code,404)
+        login("a")
+        self.assertEqual(client.post(su+"/health",json={"version":999,"policy_id":pid}).status_code,409)
+        result=client.post(su+"/health",json={"version":9,"policy_id":pid})
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json()["health"]["score"],0)
+        self.assertEqual(result.json()["health"]["available_weight"],100)
+        self.assertEqual(client.get(su).json()["health"]["policy"]["id"],pid)
+        self.assertEqual(client.post(url+"/health",json={"version":4,"policy_id":pid}).status_code,409)
+        self.assertEqual(client.post(su+"/exposure",json={"version":10,"day":"2024-01-01"}).status_code,200)
+        self.assertNotIn("health",client.get(su).json())
+        login("a")
         self.assertNotIn(b"ABCDE1234F", Path(api.path).read_bytes())

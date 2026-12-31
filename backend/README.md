@@ -242,3 +242,47 @@ re-matching invalidates exposure; finalised snapshots remain fixed.
 The public preview defaults to the simulated Super Admin role. No authentication
 change is made to private routes. The public M08 view shows actual named scheme
 references but no fabricated holdings or overlap figures.
+
+## M09 — Portfolio health diagnostic
+
+Authenticated management/admin creates immutable internal scoring policy versions
+at `POST /health/policies`; RM users can read published versions but not create
+them. No policy is automatically activated: example thresholds are editable
+development defaults, not investment recommendations, regulatory limits or
+industry standards. Approval is required to publish. Each enabled dimension
+has an integer weight (all weights total 100) and ordered good/monitor
+thresholds. A zero weight explicitly disables the dimension.
+
+- Largest consolidated scheme share (original statement value, complete
+  confirmed identities required).
+- Top five long stock concentration (original statement weight, complete M08
+  look-through).
+- Highest comparable pair overlap (M08 common long-stock NAV weight; at least
+  two complete equity-bearing schemes needed).
+- 1/3/5-year benchmark performance (chosen by policy, same statement date).
+  Grade each positive holding with the actual held plan's annualised Growth NAV
+  excess against the selected TRI; grade shortfall max(0, -excess pp).
+  Aggregate by original statement values at scheme and portfolio levels.
+  Different plan NAVs are never averaged or substituted.
+- Net equity alignment (M08 net equity % of original statement value compared
+  against the client's explicitly documented agreed range). Grade distance
+  outside the band in percentage points. No band is inferred from age, profile,
+  statement, or holdings. This is a narrow exposure-alignment check, not full
+  risk profiling or suitability certification.
+
+For each lower-is-better metric, score 100 at/below good threshold,
+50 at/below monitor threshold, and 0 above monitor. Portfolio score is the
+weighted sum divided by 100. Missing any enabled component withholds the
+overall score; missing data is never graded zero or reweighted. Available
+policy weight is separately reported; performance partial coverage is measured
+by statement values. No comparable overlap pairs means that component is
+unavailable; management can explicitly disable it in an appropriate policy.
+A reviewer can select an approved policy and optional documented equity range
+via `POST /reviews/{rid}/health` with the draft version. The saved diagnostic
+records the exact policy version, thresholds, component status/coverage,
+plan-specific benchmark comparisons, and factual review flags. Re-matching
+NAVs or recalculating performance/exposure invalidates the diagnostic.
+Finalised review results cannot be recalculated; new policy versions do not
+modify old records. Review flags are not automated trade recommendations.
+The public preview exposes only a sample statement concentration observation
+and editable example rubric; no overall score is generated.

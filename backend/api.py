@@ -15,6 +15,7 @@ import market
 import valuation
 import performance
 import exposure
+import health
 
 app = FastAPI(title="V6 Portfolio 360", redoc_url=None)
 cipher = Fernet(os.environ["V6_KEY"])
@@ -57,6 +58,7 @@ with closing(sqlite3.connect(path)) as conn:
     conn.executescript(market.SCHEMA)
     conn.executescript(performance.SCHEMA)
     conn.executescript(exposure.SCHEMA)
+    conn.executescript(health.SCHEMA)
     conn.execute("INSERT OR IGNORE INTO staff VALUES (?,'Admin','HQ',1)", (admin,))
     conn.commit()
 
@@ -487,6 +489,7 @@ def market_review(rid:str,selection:MarketSelection,ctx=Depends(session)):
     data["market"]=result
     data.pop("performance",None)
     data.pop("exposure",None)
+    data.pop("health",None)
     data["valuation"]=valuation.compute(data)
     db.execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
     log(ctx,"market.match",rid)
@@ -531,6 +534,7 @@ def resolve_market(rid:str,p:MarketResolution,ctx=Depends(session)):
     result["matched"]=sum(m["status"]=="matched" for m in result["positions"])
     data.pop("performance",None)
     data.pop("exposure",None)
+    data.pop("health",None)
     data["valuation"]=valuation.compute(data)
     db=ctx[0]
     db.execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
@@ -565,6 +569,7 @@ def calculate_performance(rid:str,p:PerformanceSelection,ctx=Depends(session)):
               for k,v in p.benchmarks.items()),422,"Choose existing benchmark batches and scheme groups")
     result=performance.compute(ctx[0],data,p.benchmarks)
     data["performance"]=result
+    data.pop("health",None)
     ctx[0].execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
     log(ctx,"performance.calculate",rid)
     return {"performance":result,"version":p.version+1}
@@ -596,6 +601,50 @@ def calculate_exposure(rid:str,p:ExposureSelection,ctx=Depends(session)):
     try:result=exposure.compute(ctx[0],data,p.day,p.disclosures)
     except ValueError as e:raise HTTPException(422,str(e)) from None
     data["exposure"]=result
+    data.pop("health",None)
     ctx[0].execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
     log(ctx,"exposure.calculate",rid)
     return {"exposure":result,"version":p.version+1}
+
+@app.get("/health/policies")
+def health_policies(ctx=Depends(session)):
+    return {"policies":health.policies(ctx[0]),"examples":health.DEFAULT,"can_publish":ctx[1]["role"] in ("Admin","Management")}
+
+class HealthPolicy(BaseModel):
+    name:str=Field(min_length=1,max_length=120)
+    period:Literal["1Y","3Y","5Y"]
+    rules:dict
+    approved:Literal[True]
+
+@app.post("/health/policies")
+def create_health_policy(p:HealthPolicy,ctx=Depends(session)):
+    check(ctx[1]["role"] in ("Admin","Management"))
+    try:pid=health.create(ctx[0],p.name,p.period,p.rules,ctx[1]["email"])
+    except ValueError as e:raise HTTPException(422,str(e)) from None
+    log(ctx,"health.policy.publish",str(pid))
+    return health.policy(ctx[0],pid)
+
+class RiskTarget(BaseModel):
+    min_equity_pct:float=Field(ge=-500,le=500)
+    max_equity_pct:float=Field(ge=-500,le=500)
+    source:str=Field(min_length=5,max_length=500)
+
+class HealthSelection(BaseModel):
+    version:int
+    policy_id:int
+    risk_target:RiskTarget|None=None
+
+@app.post("/reviews/{rid}/health")
+def calculate_health(rid:str,p:HealthSelection,ctx=Depends(session)):
+    row=review(ctx,rid)
+    check(row["version"]==p.version and row["status"]=="draft",409,"Stale or final review")
+    selected=health.policy(ctx[0],p.policy_id)
+    check(selected is not None,422,"Select a published scoring policy")
+    data=read(row["data"])
+    if not data.get("valuation"):data["valuation"]=valuation.compute(data)
+    try:result=health.compute(data,selected,p.risk_target.model_dump() if p.risk_target else None)
+    except ValueError as e:raise HTTPException(422,str(e)) from None
+    data["health"]=result
+    ctx[0].execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
+    log(ctx,"health.calculate",rid)
+    return {"health":result,"version":p.version+1}

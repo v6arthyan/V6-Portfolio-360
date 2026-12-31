@@ -174,7 +174,7 @@ export default function Workspace() {
       <Container size="xl" py="xl">
         <Stack gap="lg">
           <Alert color="blue" variant="light" title="Public preview · Real scheme reference, fictional investor data">
-            Includes M04–M08 workflows. Client uploads and secure records belong in the private deployment. <Link href="/internal">Private workspace</Link>
+            Includes M04–M09 workflows. Client uploads and secure records belong in the private deployment. <Link href="/internal">Private workspace</Link>
           </Alert>
           <Group justify="space-between">
             <Box>
@@ -347,7 +347,7 @@ export default function Workspace() {
                <GridTable head={["Scheme","AMC / strategy provider","Plan","Option","AMFI code","ISIN","NAV (₹)","NAV date"]} body={schemes.map(s=>[s.name,s.amc,s.plan,s.option,s.code,s.isin,Number(s.nav).toLocaleString("en-IN",{maximumFractionDigits:4}),s.day])}/>
                <Group><Button component="a" href="https://www.amfiindia.com/net-asset-value/nav-download" target="_blank" rel="noreferrer" variant="light">AMFI MF data</Button><Button component="a" href="https://www.amfiindia.com/sif/latest-nav/nav-download" target="_blank" rel="noreferrer" variant="light">AMFI SIF data</Button></Group>
               </Stack></Paper>
-              <Paper withBorder p="lg"><Title order={4}>Development coverage</Title><GridTable head={["Module","Availability"]} body={[["M04 · CAS / Mint Excel / Mint PDF","Validated private parser"],["M05 · NAV master / historical batches","Implemented private backend"],["M06 · Holdings / valuation / cash flow","Implemented private backend"],["M07 · Benchmark and risk analytics","Implemented · history required"],["M08 · Overlap and SIF exposures","Implemented · disclosures required"],["M09 · Health score","Pending"]]}/></Paper>
+              <Paper withBorder p="lg"><Title order={4}>Development coverage</Title><GridTable head={["Module","Availability"]} body={[["M04 · CAS / Mint Excel / Mint PDF","Validated private parser"],["M05 · NAV master / historical batches","Implemented private backend"],["M06 · Holdings / valuation / cash flow","Implemented private backend"],["M07 · Benchmark and risk analytics","Implemented · history required"],["M08 · Overlap and SIF exposures","Implemented · disclosures required"],["M09 · Health score","Implemented · approved policy and inputs required"]]}/></Paper>
             </Stack>
           )}
           {view === "Research" && (
