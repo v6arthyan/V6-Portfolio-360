@@ -19,6 +19,7 @@ import {
   Textarea,
   Alert,
   Table,
+  UnstyledButton,
 } from "@mantine/core";
 const audience = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 type Investor = {
@@ -97,6 +98,8 @@ export default function Internal() {
   const [staffRole,setStaffRole]=useState("");
   const [editing,setEditing]=useState<Investor|null>(null);
   const [clientSearch,setClientSearch]=useState("");
+  const [clientScrollTarget,setClientScrollTarget]=useState("");
+  useEffect(()=>{if(clientScrollTarget){document.getElementById(clientScrollTarget)?.scrollIntoView({behavior:"smooth",block:"start"});setClientScrollTarget("")}},[clientScrollTarget]);
   const [sourceType,setSourceType] = useState("CAS");
   const [navSources,setNavSources]=useState<NavBatch[]>([]);
   const [allBatches,setAllBatches]=useState<NavBatch[]>([]);
@@ -161,7 +164,14 @@ export default function Internal() {
     setResolveIndex("");setResolveChoices([]);setResolveCode("");
     show(null);
     setHistory([]);
-    if (cid) setHistory(await request("clients/" + cid + "/history"));
+    const entries: {id:string;status:string;created:string}[] = cid ? await request("clients/" + cid + "/history") : [];
+    setHistory(entries);
+    return entries;
+  }
+  async function openClient(cid:string) {
+    const entries=await load(cid);
+    if(entries.length){show(await request("reviews/"+entries[0].id));setClientScrollTarget("client-portfolio")}
+    else setClientScrollTarget("statement-upload");
   }
   async function refreshClients() {const data=await request("dashboard");setList(data.clients);setStaffRole(data.role);}
   async function refresh(){await refreshClients();await refreshNav();}
@@ -244,7 +254,7 @@ export default function Internal() {
               <Group justify="space-between"><Title order={3}>Client list</Title><Button variant="light" onClick={()=>downloadCsv([["Client","Masked PAN","RM","Branch","Portfolio value","Next review"],...list.map(c=>[c.name,c.pan,c.rm,c.branch,c.total,c.next_review])],"V6-client-list.csv")}>Download client list</Button></Group>
               <TextInput placeholder="Search clients" value={clientSearch} onChange={e=>setClientSearch(e.currentTarget.value)}/>
               <Table.ScrollContainer minWidth={560}><Table striped><Table.Thead><Table.Tr>{["Client","Branch / RM","Statement value","Actions"].map(h=><Table.Th key={h}>{h}</Table.Th>)}</Table.Tr></Table.Thead><Table.Tbody>{list.filter(c=>c.name.toLowerCase().includes(clientSearch.toLowerCase())).map(c=><Table.Tr key={c.id}>
-               <Table.Td>{c.name}<Text size="xs" c="dimmed">{c.pan}</Text></Table.Td><Table.Td>{c.branch}<Text size="xs">{c.rm}</Text></Table.Td><Table.Td>{rupees(c.total)}</Table.Td><Table.Td><Group gap="xs"><Button size="xs" variant="light" onClick={()=>setEditing(c)}>Edit</Button><Button size="xs" onClick={()=>void run(async()=>{await load(c.id);document.getElementById("statement-upload")?.scrollIntoView({behavior:"smooth"})})}>Upload / reviews</Button></Group></Table.Td>
+               <Table.Td><UnstyledButton aria-label={"Open portfolio for "+c.name} onClick={()=>void run(()=>openClient(c.id))} style={{color:"#245b98",fontWeight:600,textDecoration:"underline",textUnderlineOffset:3}}>{c.name}</UnstyledButton><Text size="xs" c="dimmed">{c.pan}</Text></Table.Td><Table.Td>{c.branch}<Text size="xs">{c.rm}</Text></Table.Td><Table.Td>{rupees(c.total)}</Table.Td><Table.Td><Group gap="xs"><Button size="xs" variant="light" onClick={()=>setEditing(c)}>Edit</Button><Button size="xs" onClick={()=>void run(async()=>{await load(c.id);setClientScrollTarget("statement-upload")})}>Upload / reviews</Button></Group></Table.Td>
               </Table.Tr>)}</Table.Tbody></Table></Table.ScrollContainer>
               {list.length===0&&<Text c="dimmed">No clients registered. Use Add client above.</Text>}
               {editing&&<form key={editing.id} onSubmit={e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));void run(async()=>{await request("clients/"+editing.id,data,"PATCH");setEditing(null);await refreshClients()})}}><Stack><Title order={4}>Edit client</Title><TextInput label="Client name" name="name" defaultValue={editing.name} required maxLength={120}/>{staffRole!=="RM"&&<TextInput label="Assigned RM email" name="rm" type="email" defaultValue={editing.rm} required/>}<Group><Button type="submit">Save changes</Button><Button variant="light" onClick={()=>setEditing(null)}>Cancel</Button></Group></Stack></form>}
@@ -254,7 +264,7 @@ export default function Internal() {
               value={id}
               onChange={(e) => {
                 const cid = e.target.value;
-                void run(() => load(cid));
+                void run(async () => {await load(cid)});
               }}
               data={[
                 { label: "Select investor", value: "" },
@@ -332,7 +342,7 @@ export default function Internal() {
               </Paper>
             )}
             {report && (
-              <Paper withBorder p="lg">
+              <Paper withBorder p="lg" id="client-portfolio">
                 <Stack>
                   <Title order={2}>
                     ₹{report.total} · {report.as_of}

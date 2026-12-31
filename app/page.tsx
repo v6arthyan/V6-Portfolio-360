@@ -20,6 +20,7 @@ import {
   Text,
   TextInput,
   Title,
+  UnstyledButton,
 } from "@mantine/core";
 import {
   Plus,
@@ -130,7 +131,7 @@ function SampleWorkspace() {
             const r = reviews[c.id];
             return [
               <Box key={c.id}>
-                <Text fw={600}>{c.name}</Text>
+                <UnstyledButton aria-label={"Open portfolio for "+c.name} onClick={()=>open(c.id,1)} style={{color:"#245b98",fontWeight:600,textDecoration:"underline",textUnderlineOffset:3}}>{c.name}</UnstyledButton>
                 {manager && (
                   <Text size="xs" c="dimmed">
                     {c.rm} · {c.branch}
@@ -145,7 +146,7 @@ function SampleWorkspace() {
                 key="open"
                 size="xs"
                 variant="light"
-                onClick={() => open(c.id, r.status === "Due" ? 0 : 1)}
+                onClick={() => open(c.id, 1)}
               >
                 Open →
               </Button>,
