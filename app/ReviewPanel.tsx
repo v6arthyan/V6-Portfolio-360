@@ -13,8 +13,8 @@ export function Breakdown({labels,values,title,percent=false}:{labels:string[],v
  {labels.map((l,i)=><Group justify="space-between" key={l}><Group gap="xs"><Badge circle size="xs" color={colors[i]}/><Text size="sm">{l}</Text></Group><Text fw={650}>{values[i]}{percent?"%":""}</Text></Group>)}</Stack>
 }
 const Metric=({label,value,caption}:{label:string,value:string,caption?:string})=><Paper p="md" bg="#f3f6fa"><Text size="xs" c="dimmed">{label}</Text><Title order={3} mt={4}>{value}</Title>{caption&&<Text size="xs" c="dimmed" mt={4}>{caption}</Text>}</Paper>
-export default function ReviewPanel({id,review:r,step,move,update,finish}:{id:number,review:Review,step:number,move:(n:number)=>void,update:(p:Partial<Review>)=>void,finish:()=>void}){
- const c=clients[id],cas=r.source==="CAS PDF",current=allocation(c.weights),target=allocation(c.weights,r.shift)
+export default function ReviewPanel({client:c,review:r,step,move,update,finish}:{client:typeof clients[number],review:Review,step:number,move:(n:number)=>void,update:(p:Partial<Review>)=>void,finish:()=>void}){
+ const cas=r.source==="CAS PDF",current=allocation(c.weights),target=allocation(c.weights,r.shift)
  const ledger=c.valuation
  const edit=(p:Partial<Review>)=>update({...p,status:"Draft"})
  const summary=<SimpleGrid cols={{base:2,md:4}}>

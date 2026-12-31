@@ -4,6 +4,9 @@ import Internal from "./internal/page";
 import { useLocalStorage } from "@mantine/hooks";
 import {
   Avatar,
+  Alert,
+  Modal,
+  FileInput,
   Badge,
   Box,
   Button,
@@ -20,6 +23,9 @@ import {
 } from "@mantine/core";
 import {
   Plus,
+  Upload,
+  Download,
+  Pencil,
   Search,
   Users,
   Wallet,
@@ -27,7 +33,10 @@ import {
   CheckCircle,
 } from "lucide-react";
 import ReviewPanel, { Breakdown, GridTable } from "./ReviewPanel";
-import { asOf, clients, funds, schemes, initial, money, Review } from "./model";
+import { asOf, clients, funds, schemes, initial, money, Review, sources } from "./model";
+import {downloadCsv,downloadFile} from "./download";
+import sampleFiles from "./sample-files.json";
+type Client=typeof clients[number];
 
 // One application entry point: production opens the signed-in employee
 // workspace; the static review build uses only clearly labelled sample data.
@@ -35,7 +44,8 @@ export default function Workspace() {
   return process.env.NEXT_PUBLIC_V6_SAMPLE_MODE === "true" ? <SampleWorkspace/> : <Internal/>;
 }
 function SampleWorkspace() {
-  const [reviews, setReviews] = useLocalStorage({
+  const [records,setRecords]=useLocalStorage<Client[]>({key:"v6-demo-clients-m10",defaultValue:clients});
+  const [savedReviews, setReviews] = useLocalStorage({
     key: "v6-demo-reviews-m06",
     defaultValue: initial,
   });
@@ -50,7 +60,24 @@ function SampleWorkspace() {
     [id, pick] = useState(0),
     [step, move] = useState(0);
   const manager = role !== "RM";
-  const list = clients.filter((c) =>
+  const reviews=records.map(c=>savedReviews[c.id]??{...initial[0],date:c.date});
+  const [editing,setEditing]=useState<number|null>(null),[name,setName]=useState(""),[rm,setRm]=useState("RM 01"),[office,setOffice]=useState("Lucknow");
+  const [format,setFormat]=useState<"xlsx"|"pdf">("xlsx"),[file,setFile]=useState<File|null>(null),[message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
+  const editClient=(c?:Client)=>{setEditing(c?.id??-1);setName(c?.name??"Demo Investor "+String(records.length+1).padStart(2,"0"));setRm(c?.rm??"RM 01");setOffice(c?.branch??"Lucknow")};
+  const saveClient=()=>{
+    if(!name.trim()||editing===null)return;
+    if(editing===-1){
+      const c={...clients[0],id:records.length,name:name.trim(),rm:manager?rm:"RM 01",branch:manager?office:"Lucknow"};
+      setRecords(old=>[...old,c]);
+    }else setRecords(old=>old.map(c=>c.id===editing?{...c,name:name.trim(),rm:manager?rm:c.rm,branch:manager?office:c.branch}:c));
+    setEditing(null);
+  };
+  const getBytes=()=>Uint8Array.from(atob(sampleFiles[format]),c=>c.charCodeAt(0));
+  const sampleDownload=()=>downloadFile(getBytes().buffer as ArrayBuffer,"V6-fictitious-valuation."+format,format==="pdf"?"application/pdf":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  const exportClients=()=>downloadCsv([["Fictional client","RM","Branch","Value (INR)","Review date","Status"],...list.map(c=>[c.name,c.rm,c.branch,c.value*100000,reviews[c.id].date,reviews[c.id].status])],"V6-sample-clients.csv");
+  const exportHoldings=(c:Client)=>downloadCsv([["Scheme","Plan","Option","NAV date","Units","NAV","Sample value (INR)"],...schemes.map((s,i)=>[s.name,s.plan,s.option,s.day,c.holdings[i].units,s.nav,c.holdings[i].value])],"V6-sample-holdings-"+c.id+".csv");
+
+  const list = records.filter((c) =>
     manager
       ? branch === "All branches" || branch === c.branch
       : c.rm === "RM 01",
@@ -63,6 +90,8 @@ function SampleWorkspace() {
   const nav = [
     "Dashboard",
     "Clients",
+    "Upload statements",
+    "Downloads",
     "Follow-ups",
     "Market data",
     ...(manager ? ["Research"] : []),
@@ -79,7 +108,7 @@ function SampleWorkspace() {
     go("Review");
   };
   const patch = (i: number, p: Partial<Review>) =>
-    setReviews((old) => old.map((r, j) => (j === i ? { ...r, ...p } : r)));
+    setReviews((old) => records.map((c, j) => j === i ? {...(old[j]??reviews[j]),...p} : old[j]??reviews[j]));
   const filtered = list
     .filter((c) => c.name.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => reviews[a.id].date.localeCompare(reviews[b.id].date));
@@ -87,7 +116,7 @@ function SampleWorkspace() {
     <Paper withBorder p="lg" miw={0}>
       <Stack>
         <Group justify="space-between">
-          <Title order={3}>Review queue</Title>
+          <Title order={3}>{view==="Clients"?"Client list":"Review queue"}</Title>
           <TextInput
             placeholder="Find client"
             leftSection={<Search size={16} />}
@@ -96,7 +125,7 @@ function SampleWorkspace() {
           />
         </Group>
         <GridTable
-          head={["Sample investor", "Statement value", "Holdings", "Review date", "Status", ""]}
+          head={["Sample investor", "Statement value", "Holdings", "Review date", "Status", "Open", ...(view==="Clients"?["Actions"]:[])]}
           body={filtered.map((c) => {
             const r = reviews[c.id];
             return [
@@ -120,6 +149,7 @@ function SampleWorkspace() {
               >
                 Open →
               </Button>,
+              ...(view==="Clients"?[<Group key="actions" gap={4} wrap="nowrap"><Button size="xs" variant="light" leftSection={<Pencil size={13}/>} onClick={()=>editClient(c)}>Edit</Button><Button size="xs" variant="light" onClick={()=>{pick(c.id);setFile(null);setMessage("");go("Upload statements")}}>Upload</Button><Button size="xs" variant="light" onClick={()=>exportHoldings(c)}>CSV</Button></Group>]:[]),
             ];
           })}
         />
@@ -205,13 +235,49 @@ function SampleWorkspace() {
                 <Button
                   color="orange.7"
                   leftSection={<Plus size={18} />}
-                  onClick={() => open(list[0].id, 0)}
+                  disabled={!list.length}
+                  onClick={() => {pick(list[0].id);setFile(null);setMessage("");go("Upload statements")}}
                 >
                   New review
                 </Button>
               )}
             </Group>
           </Group>
+          {(view==="Dashboard"||view==="Clients")&&<Paper withBorder p="md"><Group>
+            <Button color="orange.7" leftSection={<Plus size={18}/>} onClick={()=>editClient()}>Add client</Button>
+            <Button variant="light" leftSection={<Users size={18}/>} onClick={()=>go("Clients")}>Manage clients</Button>
+            <Button variant="light" leftSection={<Upload size={18}/>} disabled={!list.length} onClick={()=>{pick(list[0].id);setFile(null);setMessage("");go("Upload statements")}}>Upload statement</Button>
+            <Button variant="light" leftSection={<Download size={18}/>} onClick={()=>go("Downloads")}>Download reports</Button>
+          </Group></Paper>}
+          <Modal opened={editing!==null} onClose={()=>setEditing(null)} title={editing===-1?"Add sample client":"Edit sample client"}>
+            <Stack><Alert color="blue">Use fictional names only. Sample records stay in this browser.{editing===-1?" A training portfolio is assigned automatically.":""}</Alert>
+            <TextInput label="Fictional client name" value={name} onChange={e=>setName(e.currentTarget.value)} maxLength={80}/>
+            {manager&&<><NativeSelect label="Assigned RM" data={["RM 01","RM 02"]} value={rm} onChange={e=>setRm(e.currentTarget.value)}/><NativeSelect label="Branch" data={["Lucknow","Gorakhpur"]} value={office} onChange={e=>setOffice(e.currentTarget.value)}/></>}
+            <Button disabled={!name.trim()} onClick={saveClient}>Save client</Button></Stack>
+          </Modal>
+          {view==="Upload statements"&&<Paper withBorder p="lg"><Stack>
+            <Title order={3}>Statement upload</Title>
+            <Alert color="blue">Training files only on this GitHub build. Actual Investwell Mint Excel/PDF and CAS PDF parsing requires the signed-in data service. Do not select real statements here.</Alert>
+            <NativeSelect label="Fictional client" data={list.map(c=>({value:String(c.id),label:c.name}))} value={String(id)} onChange={e=>{pick(Number(e.currentTarget.value));setMessage("")}}/>
+            <NativeSelect label="Sample file format" data={[{value:"xlsx",label:"Excel (.xlsx)"},{value:"pdf",label:"PDF (.pdf)"}]} value={format} onChange={e=>{setFormat(e.currentTarget.value as "xlsx"|"pdf");setFile(null);setMessage("")}}/>
+            <Button variant="light" leftSection={<Download size={16}/>} onClick={sampleDownload}>Download training statement</Button>
+            <FileInput label="Choose the downloaded training file" accept={format==="xlsx"?".xlsx":".pdf"} value={file} onChange={f=>{setFile(f);setMessage("")}} clearable/>
+            {message&&<Alert color="red">{message}</Alert>}
+            <Button loading={uploading} disabled={!file||!list.some(c=>c.id===id)} onClick={async()=>{
+              if(!file)return;
+              setUploading(true);
+              try{const expected=getBytes();if(file.size!==expected.length)throw Error("Only the supplied training file is accepted.");
+              const actual=new Uint8Array(await file.arrayBuffer());
+              if(!actual.every((b,i)=>b===expected[i]))throw Error("Only the supplied training file is accepted.");
+              setRecords(old=>old.map(c=>c.id===id?{...clients[0],id:c.id,name:c.name,rm:c.rm,branch:c.branch,date:c.date}:c));
+              patch(id,{...initial[0],date:reviews[id].date,source:format==="xlsx"?sources[1]:sources[2],status:"Draft"});setFile(null);open(id,1);
+              }catch(e){setMessage(e instanceof Error?e.message:"Unable to validate training file");}finally{setUploading(false);}
+            }}>Validate training file & open review</Button>
+          </Stack></Paper>}
+          {view==="Downloads"&&<Paper withBorder p="lg"><Stack>
+            <Title order={3}>Downloads</Title><Button variant="light" onClick={exportClients}>Download sample client list (CSV)</Button>
+            <GridTable head={["Client","Holdings","Portfolio review"]} body={list.map(c=>[c.name,<Button key="csv" variant="light" size="xs" onClick={()=>exportHoldings(c)}>Download CSV</Button>,<Button key="report" variant="light" size="xs" onClick={()=>open(c.id,5)}>Open report / save PDF</Button>])}/>
+          </Stack></Paper>}
           {view === "Dashboard" && (
             <>
               <SimpleGrid cols={{ base: 2, md: 4 }}>
@@ -297,7 +363,7 @@ function SampleWorkspace() {
                 onChange={(e) => open(Number(e.target.value), 0)}
               />
               <ReviewPanel
-                id={id}
+                client={records[id]}
                 step={step}
                 move={move}
                 review={reviews[id]}

@@ -63,6 +63,13 @@ class Flow(unittest.TestCase):
         body = dict(pan="ABCDE1234F", name="Sample Client", rm="a@example.test")
         cid = client.post("/clients", json=body).json()["id"]
         self.assertEqual(client.post("/clients", json=body).status_code, 409)
+        self.assertEqual(client.patch("/clients/"+cid,json={"name":"Updated sample"}).status_code,200)
+        self.assertEqual(client.get("/dashboard").json()["clients"][0]["name"],"Updated sample")
+        self.assertEqual(client.patch("/clients/"+cid,json={"name":"No transfer","rm":"b@example.test"}).status_code,403)
+        login("b")
+        self.assertEqual(client.patch("/clients/"+cid,json={"name":"Unauthorized"}).status_code,404)
+        login("a")
+
 
         def upload(raw):
             return client.post(

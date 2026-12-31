@@ -198,6 +198,28 @@ def assign(cid: str, rm: str, ctx=Depends(session)):
     return {"rm": rm}
 
 
+class InvestorEdit(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    rm: str | None = None
+
+
+@app.patch("/clients/{cid}")
+def edit_client(cid: str, payload: InvestorEdit, ctx=Depends(session)):
+    db, user = ctx
+    row = client(ctx, cid)
+    name = payload.name.strip()
+    check(bool(name), 422, "Name required")
+    rm = payload.rm if payload.rm is not None else row["rm"]
+    check(user["role"] != "RM" or rm == row["rm"])
+    if rm != row["rm"]:
+        rm_exists(db, rm)
+    info = read(row["data"])
+    info["name"], info["rm"] = name, rm
+    db.execute("UPDATE clients SET rm=?, data=? WHERE id=?", (rm, seal(info), cid))
+    log(ctx, "client.update", cid)
+    return {"id": cid}
+
+
 @app.get("/dashboard")
 def dashboard(branch: str | None = None, ctx=Depends(session)):
     db, u = ctx

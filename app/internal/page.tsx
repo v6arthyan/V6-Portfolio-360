@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import Script from "next/script";
+import {downloadCsv,downloadFile} from "../download";
 import HealthPanel, {PolicyEditor,type Health,type Policy,type Rules} from "../HealthPanel";
 import ExposurePanel, {type Exposure,type Disclosure} from "../ExposurePanel";
 import PerformancePanel, {type Performance,type Benchmark} from "../PerformancePanel";
@@ -25,6 +26,7 @@ type Investor = {
   name: string;
   pan: string;
   rm: string;
+  branch: string;
   total: string | null;
   next_review: string | null;
 };
@@ -92,6 +94,9 @@ export default function Internal() {
       { id: string; status: string; created: string }[]
     >([]),
     [report, show] = useState<Report | null>(null);
+  const [staffRole,setStaffRole]=useState("");
+  const [editing,setEditing]=useState<Investor|null>(null);
+  const [clientSearch,setClientSearch]=useState("");
   const [sourceType,setSourceType] = useState("CAS");
   const [navSources,setNavSources]=useState<NavBatch[]>([]);
   const [allBatches,setAllBatches]=useState<NavBatch[]>([]);
@@ -158,10 +163,8 @@ export default function Internal() {
     setHistory([]);
     if (cid) setHistory(await request("clients/" + cid + "/history"));
   }
-  async function refresh() {
-    setList((await request("dashboard")).clients);
-    await refreshNav();
-  }
+  async function refreshClients() {const data=await request("dashboard");setList(data.clients);setStaffRole(data.role);}
+  async function refresh(){await refreshClients();await refreshNav();}
   async function refreshNav(){
     const status=await request("market/status");
     setNavSources(status.sources);setRefreshAllowed(status.can_refresh);
@@ -181,6 +184,7 @@ export default function Internal() {
     );
   return (
     <Container inert={busy} py="xl">
+      <style>{"#employee-print{display:none}@media print{body:has(#employee-print) *{visibility:hidden}#employee-print,#employee-print *{visibility:visible!important}#employee-print{display:block;position:absolute;inset:0;background:white}#employee-print table{font-size:11px}}"}</style>
       <Stack>
         <Group justify="space-between">
           <Title>V6 Portfolio 360</Title>
@@ -200,43 +204,8 @@ export default function Internal() {
         ) : (
           <>
             <Paper p="lg" withBorder>
-              <Stack gap="sm">
-                <Title order={3}>AMFI market data</Title>
-                {navSources.length===0&&<Text c="dimmed">No validated NAV data yet.</Text>}
-                {navSources.map(b=><Text key={b.id}>{b.kind} · {b.rows.toLocaleString("en-IN")} records · Latest NAV {b.max_date} · Refreshed {new Date(b.received).toLocaleString("en-IN")}</Text>)}
-                {refreshAllowed&&<><Group>{(["MF","SIF"] as const).map(kind=><Button variant="light" key={kind} onClick={()=>run(async()=>{await request("market/refresh?kind="+kind,{});await refreshNav()})}>Refresh {kind} NAVs</Button>)}</Group>
-                <details><summary>Import historical AMFI NAV text</summary>
-                  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void run(async()=>{await request("market/history?kind="+data.get("kind"),data);form.reset();await refreshNav()})}}>
-                    <NativeSelect name="kind" label="Product" data={["MF","SIF"]}/><input name="file" type="file" accept=".txt" required/><Button type="submit">Import history</Button>
-                  </form>
-                </details>
-                <details><summary>Import benchmark total-return history</summary>
-                  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void run(async()=>{await request("performance/benchmarks",data);form.reset();await refreshNav()})}}>
-                    <Stack gap="xs"><TextInput name="name" label="Exact TRI name" required maxLength={150}/><TextInput name="source" label="Authorised source / reference" required minLength={5} maxLength={500}/>
-                    <Text size="xs">CSV headers: date,level. Dates YYYY-MM-DD. Upload licensed INR total-return index levels only.</Text><input name="file" type="file" accept=".csv" required/>
-                    <label><input type="checkbox" name="total_return_attested" value="yes" required/> I confirm these are authorised INR TRI data.</label>
-                    <Button type="submit">Import benchmark</Button></Stack>
-                  </form>
-                </details>
-                <details><summary>Import AMC scheme holding disclosure</summary>
-                  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void run(async()=>{await request("exposure/disclosures",data);form.reset();await refreshNav()})}}>
-                    <Stack gap="xs"><NativeSelect name="nav_batch" label="AMFI identity batch" required data={allBatches.map(b=>({value:String(b.id),label:"#"+b.id+" · "+b.kind+" · "+b.max_date}))}/><TextInput name="code" label="Exact AMFI scheme or strategy code" required maxLength={30}/><TextInput name="day" label="Disclosure as of" type="date" required/><TextInput name="source" label="Authorised AMC source / reference" required minLength={5} maxLength={500}/>
-                    <Text size="xs">CSV columns: asset,isin,name,sector,market_cap,side,weight_pct,child_batch. Asset equity/debt/cash/fund/other; cap Large/Mid/Small/Other/Unknown; side long/short; positive economic exposure % NAV. Aggregate instrument and side; optional child batch for same-date FoF look-through.</Text>
-                    <input name="file" type="file" accept=".csv" required/><label><input type="checkbox" name="exposure_attested" value="yes" required/> I confirm the complete authorised disclosure and economic exposure basis, with derivative exposure mapped to its underlying ISIN and no double counting.</label><Button type="submit">Import disclosure</Button>
-                    </Stack>
-                  </form>
-                </details></>}
-                {disclosures.length>0&&<details><summary>Imported disclosures ({disclosures.length})</summary>{disclosures.map(d=><Text key={d.id} size="xs">#{d.id} · {d.scheme} · {d.day} · {d.reference_isin||"—"} · {d.source}</Text>)}</details>}
-              </Stack>
-            </Paper>
-            <Paper p="lg" withBorder><Stack gap="sm"><Title order={3}>Health scoring policies</Title>
-              <Text size="sm" c="dimmed">Published management rubrics are immutable. New versions never change saved reviews.</Text>
-              {healthPolicies.length===0?<Text size="sm" c="dimmed">No policy approved yet.</Text>:<Text size="sm">Latest policy #{healthPolicies[0].id} · {healthPolicies[0].name} · {healthPolicies[0].period}</Text>}
-              {canPublishHealth&&<details><summary>Configure and publish a policy</summary><PolicyEditor examples={healthExample} publish={p=>void run(async()=>{await request("health/policies",p);const hp=await request("health/policies");setHealthPolicies(hp.policies)})}/></details>}
-            </Stack></Paper>
-            <Paper p="lg" withBorder>
-              <details>
-                <summary>Add investor</summary>
+              <details id="add-investor" open>
+                <summary><strong>Add client</strong></summary>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -247,7 +216,7 @@ export default function Internal() {
                         Object.fromEntries(new FormData(form)),
                       );
                       form.reset();
-                      await refresh();
+                      await refreshClients();
                       await load(c.id);
                     });
                   }}
@@ -271,6 +240,15 @@ export default function Internal() {
                 </form>
               </details>
             </Paper>
+            <Paper withBorder p="lg"><Stack>
+              <Group justify="space-between"><Title order={3}>Client list</Title><Button variant="light" onClick={()=>downloadCsv([["Client","Masked PAN","RM","Branch","Portfolio value","Next review"],...list.map(c=>[c.name,c.pan,c.rm,c.branch,c.total,c.next_review])],"V6-client-list.csv")}>Download client list</Button></Group>
+              <TextInput placeholder="Search clients" value={clientSearch} onChange={e=>setClientSearch(e.currentTarget.value)}/>
+              <Table.ScrollContainer minWidth={560}><Table striped><Table.Thead><Table.Tr>{["Client","Branch / RM","Statement value","Actions"].map(h=><Table.Th key={h}>{h}</Table.Th>)}</Table.Tr></Table.Thead><Table.Tbody>{list.filter(c=>c.name.toLowerCase().includes(clientSearch.toLowerCase())).map(c=><Table.Tr key={c.id}>
+               <Table.Td>{c.name}<Text size="xs" c="dimmed">{c.pan}</Text></Table.Td><Table.Td>{c.branch}<Text size="xs">{c.rm}</Text></Table.Td><Table.Td>{rupees(c.total)}</Table.Td><Table.Td><Group gap="xs"><Button size="xs" variant="light" onClick={()=>setEditing(c)}>Edit</Button><Button size="xs" onClick={()=>void run(async()=>{await load(c.id);document.getElementById("statement-upload")?.scrollIntoView({behavior:"smooth"})})}>Upload / reviews</Button></Group></Table.Td>
+              </Table.Tr>)}</Table.Tbody></Table></Table.ScrollContainer>
+              {list.length===0&&<Text c="dimmed">No clients registered. Use Add client above.</Text>}
+              {editing&&<form key={editing.id} onSubmit={e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));void run(async()=>{await request("clients/"+editing.id,data,"PATCH");setEditing(null);await refreshClients()})}}><Stack><Title order={4}>Edit client</Title><TextInput label="Client name" name="name" defaultValue={editing.name} required maxLength={120}/>{staffRole!=="RM"&&<TextInput label="Assigned RM email" name="rm" type="email" defaultValue={editing.rm} required/>}<Group><Button type="submit">Save changes</Button><Button variant="light" onClick={()=>setEditing(null)}>Cancel</Button></Group></Stack></form>}
+            </Stack></Paper>
             <NativeSelect
               label="Investor"
               value={id}
@@ -292,8 +270,9 @@ export default function Internal() {
               ]}
             />
             {id && (
-              <Paper withBorder p="lg" key={id}>
+              <Paper withBorder p="lg" key={id} id="statement-upload">
                 <Stack>
+                  <Title order={3}>Upload statement</Title>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -306,7 +285,7 @@ export default function Internal() {
                           "clients/" + id + "/imports?source=" + source,
                           data,
                         );
-                        await refresh();
+                        await refreshClients();
                         await load(id);
                         show({ ...r, status: "draft" });
                       });
@@ -466,6 +445,8 @@ export default function Internal() {
                   {report.health&&<HealthPanel result={report.health}/>}
 
 
+                  {report.status==="final"&&<><Button variant="light" onClick={()=>window.print()}>Print / save review PDF</Button><div id="employee-print"><Title order={2}>V6 Portfolio 360 · Portfolio review</Title><Text>{list.find(c=>c.id===id)?.name} · Statement date {report.as_of}</Text><Text>Total portfolio value: {rupees(report.total)}</Text><Title order={3} mt="md">Consolidated scheme holdings</Title><Table data={{head:["Scheme","Value","Weight"],body:report.valuation?.scheme_groups.map(g=>[g.name,rupees(g.value),g.weight_pct+"%"])??[]}}/><Title order={3} mt="md">Plan-level holdings</Title><Table data={{head:["Scheme","Plan","Value"],body:report.positions.map(p=>[p.scheme,p.plan+" "+p.option,rupees(p.value)])}}/><Title order={4} mt="md">RM notes</Title><Text style={{whiteSpace:"pre-wrap"}}>{report.notes}</Text><Text size="xs" mt="md">Mutual fund investments are subject to market risks, read all scheme related documents carefully.</Text></div></>}
+                  {report.status==="final"&&<Button variant="light" onClick={()=>void run(async()=>{const res=await fetch("/api/reviews/"+report.id+"/holdings.csv",{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error"});if(!res.ok)throw Error("Download unavailable");downloadFile(await res.blob(),"V6-holdings.csv","text/csv")})}>Download final holdings CSV</Button>}
                   {report.status === "draft" ? (
                     <>
                       <Textarea
@@ -560,6 +541,41 @@ export default function Internal() {
                 </Stack>
               </Paper>
             )}
+            <Paper p="lg" withBorder>
+              <Stack gap="sm">
+                <Title order={3}>AMFI market data</Title>
+                {navSources.length===0&&<Text c="dimmed">No validated NAV data yet.</Text>}
+                {navSources.map(b=><Text key={b.id}>{b.kind} · {b.rows.toLocaleString("en-IN")} records · Latest NAV {b.max_date} · Refreshed {new Date(b.received).toLocaleString("en-IN")}</Text>)}
+                {refreshAllowed&&<><Group>{(["MF","SIF"] as const).map(kind=><Button variant="light" key={kind} onClick={()=>run(async()=>{await request("market/refresh?kind="+kind,{});await refreshNav()})}>Refresh {kind} NAVs</Button>)}</Group>
+                <details><summary>Import historical AMFI NAV text</summary>
+                  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void run(async()=>{await request("market/history?kind="+data.get("kind"),data);form.reset();await refreshNav()})}}>
+                    <NativeSelect name="kind" label="Product" data={["MF","SIF"]}/><input name="file" type="file" accept=".txt" required/><Button type="submit">Import history</Button>
+                  </form>
+                </details>
+                <details><summary>Import benchmark total-return history</summary>
+                  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void run(async()=>{await request("performance/benchmarks",data);form.reset();await refreshNav()})}}>
+                    <Stack gap="xs"><TextInput name="name" label="Exact TRI name" required maxLength={150}/><TextInput name="source" label="Authorised source / reference" required minLength={5} maxLength={500}/>
+                    <Text size="xs">CSV headers: date,level. Dates YYYY-MM-DD. Upload licensed INR total-return index levels only.</Text><input name="file" type="file" accept=".csv" required/>
+                    <label><input type="checkbox" name="total_return_attested" value="yes" required/> I confirm these are authorised INR TRI data.</label>
+                    <Button type="submit">Import benchmark</Button></Stack>
+                  </form>
+                </details>
+                <details><summary>Import AMC scheme holding disclosure</summary>
+                  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void run(async()=>{await request("exposure/disclosures",data);form.reset();await refreshNav()})}}>
+                    <Stack gap="xs"><NativeSelect name="nav_batch" label="AMFI identity batch" required data={allBatches.map(b=>({value:String(b.id),label:"#"+b.id+" · "+b.kind+" · "+b.max_date}))}/><TextInput name="code" label="Exact AMFI scheme or strategy code" required maxLength={30}/><TextInput name="day" label="Disclosure as of" type="date" required/><TextInput name="source" label="Authorised AMC source / reference" required minLength={5} maxLength={500}/>
+                    <Text size="xs">CSV columns: asset,isin,name,sector,market_cap,side,weight_pct,child_batch. Asset equity/debt/cash/fund/other; cap Large/Mid/Small/Other/Unknown; side long/short; positive economic exposure % NAV. Aggregate instrument and side; optional child batch for same-date FoF look-through.</Text>
+                    <input name="file" type="file" accept=".csv" required/><label><input type="checkbox" name="exposure_attested" value="yes" required/> I confirm the complete authorised disclosure and economic exposure basis, with derivative exposure mapped to its underlying ISIN and no double counting.</label><Button type="submit">Import disclosure</Button>
+                    </Stack>
+                  </form>
+                </details></>}
+                {disclosures.length>0&&<details><summary>Imported disclosures ({disclosures.length})</summary>{disclosures.map(d=><Text key={d.id} size="xs">#{d.id} · {d.scheme} · {d.day} · {d.reference_isin||"—"} · {d.source}</Text>)}</details>}
+              </Stack>
+            </Paper>
+            <Paper p="lg" withBorder><Stack gap="sm"><Title order={3}>Health scoring policies</Title>
+              <Text size="sm" c="dimmed">Published management rubrics are immutable. New versions never change saved reviews.</Text>
+              {healthPolicies.length===0?<Text size="sm" c="dimmed">No policy approved yet.</Text>:<Text size="sm">Latest policy #{healthPolicies[0].id} · {healthPolicies[0].name} · {healthPolicies[0].period}</Text>}
+              {canPublishHealth&&<details><summary>Configure and publish a policy</summary><PolicyEditor examples={healthExample} publish={p=>void run(async()=>{await request("health/policies",p);const hp=await request("health/policies");setHealthPolicies(hp.policies)})}/></details>}
+            </Stack></Paper>
           </>
         )}
       </Stack>
