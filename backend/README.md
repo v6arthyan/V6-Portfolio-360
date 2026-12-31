@@ -150,3 +150,39 @@ synthetic transaction values. Sample CAS validation: all 24 supplied holdings
 reconciled, and the engine correctly withheld portfolio XIRR with 53 unmatched
 switch-ins. M07 will add benchmark and risk metrics; capital gains tax and
 exit loads are separate future modules.
+
+## M07 — Historical scheme performance and risk
+
+Import authorised AMFI historical text exports with the existing /market/history
+endpoint (one file per request; multiple immutable batches may be supplied over
+time). Then match the statement holdings and select the analysis date. M07 uses
+the exact matched AMFI code, product, Growth option, plan, ISIN and AMC.
+Overlapping identical quotes are merged, conflicting observations block that
+plan. No IDCW performance is inferred without distribution-adjusted history.
+No look-ahead, stale endpoints beyond seven days or Direct/Regular substitution.
+
+Management can upload an authorised INR total-return benchmark index CSV
+(header `date,level`, ISO dates, positive levels; one index per file) at
+/performance/benchmarks. Source name/reference and a TRI
+attestation are required; no index prices or coefficients are invented.
+A reviewer can select a benchmark batch for each consolidated scheme, or leave
+it unassigned. Excess return is the difference in percentage points over the
+same observed dates; it is not regression alpha. Benchmark selection is manual,
+not an automatically verified official scheme benchmark.
+
+The engine computes 1/3/6-month absolute and 1/3/5-year annualised NAV returns
+(actual days, 365.25 basis). 36-month annualised sample volatility uses monthly
+returns and sqrt(12); drawdown is measured on the same monthly sampled values,
+not intramonth peaks. Rolling 1-year CAGR uses 25 overlapping monthly windows
+within the 36-month span, with min/median/max and positive-window share. If
+required observations are missing, the relevant values are null. NAV returns
+are distinct from the investor's transaction-based XIRR.
+
+Draft review calculation saves source batch IDs and calculated output under
+method M07.1 with optimistic versioning and audit event. Re-matching changes
+invalidate the calculation, and finalised review snapshots cannot be
+recalculated. The private screen offers selectable columns for the RM. The
+public Pages preview has only a one-date verified NAV reference and intentionally
+shows unavailable historical analytics until authorised data is loaded in the
+private service. Benchmark mappings, market histories and real client files
+must not be committed to the public repository.

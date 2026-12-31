@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from engine import import_snapshot
 import market
 import valuation
+import performance
 
 app = FastAPI(title="V6 Portfolio 360", redoc_url=None)
 cipher = Fernet(os.environ["V6_KEY"])
@@ -53,6 +54,7 @@ with closing(sqlite3.connect(path)) as conn:
  CREATE TABLE IF NOT EXISTS research(isin TEXT PRIMARY KEY,data BLOB);
  """)
     conn.executescript(market.SCHEMA)
+    conn.executescript(performance.SCHEMA)
     conn.execute("INSERT OR IGNORE INTO staff VALUES (?,'Admin','HQ',1)", (admin,))
     conn.commit()
 
@@ -481,6 +483,7 @@ def market_review(rid:str,selection:MarketSelection,ctx=Depends(session)):
             "matched":sum(p["status"]=="matched" for p in positions),"total_positions":len(positions),
             "benchmark":None,"notice":"Indicative valuation uses unchanged statement units. No transactions after statement date are assumed."}
     data["market"]=result
+    data.pop("performance",None)
     data["valuation"]=valuation.compute(data)
     db.execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
     log(ctx,"market.match",rid)
@@ -523,8 +526,41 @@ def resolve_market(rid:str,p:MarketResolution,ctx=Depends(session)):
     match.update(index=p.index,scheme=position["scheme"],method="management_confirmed",reason=p.reason,confirmed_by=ctx[1]["email"])
     result["positions"][p.index]=match
     result["matched"]=sum(m["status"]=="matched" for m in result["positions"])
+    data.pop("performance",None)
     data["valuation"]=valuation.compute(data)
     db=ctx[0]
     db.execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
     log(ctx,"market.resolve",rid)
     return {"market":result,"valuation":data["valuation"],"version":p.version+1}
+
+@app.get("/performance/benchmarks")
+def benchmark_list(ctx=Depends(session)):
+    return performance.benchmarks(ctx[0])
+
+@app.post("/performance/benchmarks")
+def benchmark_upload(file:UploadFile,name:str=Form(min_length=1,max_length=150),source:str=Form(min_length=5,max_length=500),
+                     total_return_attested:Literal["yes"]=Form(),ctx=Depends(session)):
+    check(ctx[1]["role"] in ("Admin","Management"))
+    try:bid=performance.import_benchmark(ctx[0],name,source,file.file.read(performance.LIMIT+1))
+    except ValueError:raise HTTPException(422,"Invalid benchmark CSV: use date,level and positive INR total-return index levels") from None
+    log(ctx,"benchmark.import",str(bid))
+    return {"batch":bid}
+
+class PerformanceSelection(BaseModel):
+    version:int
+    benchmarks:dict[str,int]=Field(default_factory=dict,max_length=500)
+
+@app.post("/reviews/{rid}/performance")
+def calculate_performance(rid:str,p:PerformanceSelection,ctx=Depends(session)):
+    row=review(ctx,rid)
+    check(row["version"]==p.version and row["status"]=="draft",409,"Stale or final review")
+    data=read(row["data"])
+    check(data.get("market") and data.get("valuation"),422,"Match holdings to the NAV master first")
+    groups=data["valuation"]["scheme_groups"]
+    check(all(k in {str(i) for i in range(len(groups))} and ctx[0].execute("SELECT 1 FROM benchmark_batches WHERE id=?",(v,)).fetchone()
+              for k,v in p.benchmarks.items()),422,"Choose existing benchmark batches and scheme groups")
+    result=performance.compute(ctx[0],data,p.benchmarks)
+    data["performance"]=result
+    ctx[0].execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
+    log(ctx,"performance.calculate",rid)
+    return {"performance":result,"version":p.version+1}

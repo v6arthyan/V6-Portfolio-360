@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import Script from "next/script";
+import PerformancePanel, {type Performance,type Benchmark} from "../PerformancePanel";
 import {
   Container,
   Stack,
@@ -58,6 +59,7 @@ type Report = {
   reported_lifetime_xirr_pct?: string;
   market?: MarketResult;
   valuation?: ValuationResult;
+  performance?:Performance;
   positions: {
     scheme: string;
     plan: string;
@@ -92,6 +94,8 @@ export default function Internal() {
   const [refreshAllowed,setRefreshAllowed]=useState(false);
   const [mfBatch,setMfBatch]=useState("");
   const [sifBatch,setSifBatch]=useState("");
+  const [benchmarkBatches,setBenchmarkBatches]=useState<Benchmark[]>([]);
+  const [benchmarkChoice,setBenchmarkChoice]=useState<Record<string,string>>({});
   const [navTarget,setNavTarget]=useState("");
   const [resolveIndex,setResolveIndex]=useState("");
   const [resolveBatch,setResolveBatch]=useState("");
@@ -138,7 +142,7 @@ export default function Internal() {
   }
   async function load(cid: string) {
     select(cid);
-    setNavTarget("");
+    setNavTarget("");setBenchmarkChoice({});
     setResolveIndex("");setResolveChoices([]);setResolveCode("");
     show(null);
     setHistory([]);
@@ -152,6 +156,7 @@ export default function Internal() {
     const status=await request("market/status");
     setNavSources(status.sources);setRefreshAllowed(status.can_refresh);
     setAllBatches(await request("market/batches"));
+    setBenchmarkBatches(await request("performance/benchmarks"));
     setMfBatch(String(status.sources.find((s:NavBatch)=>s.kind==="MF")?.id??""));
     setSifBatch(String(status.sources.find((s:NavBatch)=>s.kind==="SIF")?.id??""));
   }
@@ -191,6 +196,14 @@ export default function Internal() {
                 <details><summary>Import historical AMFI NAV text</summary>
                   <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void run(async()=>{await request("market/history?kind="+data.get("kind"),data);form.reset();await refreshNav()})}}>
                     <NativeSelect name="kind" label="Product" data={["MF","SIF"]}/><input name="file" type="file" accept=".txt" required/><Button type="submit">Import history</Button>
+                  </form>
+                </details>
+                <details><summary>Import benchmark total-return history</summary>
+                  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void run(async()=>{await request("performance/benchmarks",data);form.reset();await refreshNav()})}}>
+                    <Stack gap="xs"><TextInput name="name" label="Exact TRI name" required maxLength={150}/><TextInput name="source" label="Authorised source / reference" required minLength={5} maxLength={500}/>
+                    <Text size="xs">CSV headers: date,level. Dates YYYY-MM-DD. Upload licensed INR total-return index levels only.</Text><input name="file" type="file" accept=".csv" required/>
+                    <label><input type="checkbox" name="total_return_attested" value="yes" required/> I confirm these are authorised INR TRI data.</label>
+                    <Button type="submit">Import benchmark</Button></Stack>
                   </form>
                 </details></>}
               </Stack>
@@ -303,9 +316,7 @@ export default function Internal() {
                         variant="light"
                         key={r.id}
                         onClick={() =>
-                          run(async () =>
-                            show(await request("reviews/" + r.id)),
-                          )
+                          run(async () => {setBenchmarkChoice({});show(await request("reviews/" + r.id));})
                         }
                       >
                         {r.created} · {r.status}
@@ -382,7 +393,7 @@ export default function Internal() {
                       <NativeSelect label="SIF batch" value={sifBatch} onChange={e=>setSifBatch(e.target.value)} data={[{label:"None",value:""},...allBatches.filter(b=>b.kind==="SIF").map(b=>({label:"#"+b.id+" · "+b.min_date+" – "+b.max_date,value:String(b.id)}))]}/>
                       <TextInput label="NAV as of" type="date" min={report.as_of} value={navTarget||report.as_of} onChange={e=>setNavTarget(e.target.value)}/>
                     </SimpleGrid>
-                    <Button disabled={!mfBatch&&!sifBatch} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market",{version:report.version,target:navTarget||report.as_of,batches:[mfBatch,sifBatch].filter(Boolean).map(Number)});show({...report,market:r.market,valuation:r.valuation,version:r.version});})}>Match and validate</Button>
+                    <Button disabled={!mfBatch&&!sifBatch} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market",{version:report.version,target:navTarget||report.as_of,batches:[mfBatch,sifBatch].filter(Boolean).map(Number)});show({...report,market:r.market,valuation:r.valuation,performance:undefined,version:r.version});setBenchmarkChoice({});})}>Match and validate</Button>
                   </Stack></Paper>}
                   {report.market&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>NAV coverage · {report.market.matched}/{report.market.total_positions}</Title>
@@ -398,11 +409,18 @@ export default function Internal() {
                         <Button variant="light" disabled={!resolveBatch||resolveQuery.trim().length<2} onClick={()=>run(async()=>{setResolveChoices(await request("market/search?"+new URLSearchParams({batch:resolveBatch,q:resolveQuery})));setResolveCode("")})}>Search scheme master</Button>
                         <NativeSelect label="Confirm plan and option" value={resolveCode} onChange={e=>setResolveCode(e.target.value)} data={[{label:"Select",value:""},...resolveChoices.map(q=>({label:q.name+" · "+q.plan+" · "+q.option+" · "+(q.isin??q.code),value:q.code}))]}/>
                         <Textarea label="Evidence / reason for matching" value={resolveReason} onChange={e=>setResolveReason(e.target.value)}/>
-                        <Button disabled={resolveIndex===""||!resolveBatch||!resolveCode||resolveReason.trim().length<5} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market/resolve",{version:report.version,index:Number(resolveIndex),batch:Number(resolveBatch),code:resolveCode,reason:resolveReason});show({...report,market:r.market,valuation:r.valuation,version:r.version});setResolveIndex("");setResolveCode("");setResolveReason("")})}>Confirm for this review</Button>
+                        <Button disabled={resolveIndex===""||!resolveBatch||!resolveCode||resolveReason.trim().length<5} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market/resolve",{version:report.version,index:Number(resolveIndex),batch:Number(resolveBatch),code:resolveCode,reason:resolveReason});show({...report,market:r.market,valuation:r.valuation,performance:undefined,version:r.version});setBenchmarkChoice({});setResolveIndex("");setResolveCode("");setResolveReason("")})}>Confirm for this review</Button>
                       </Stack>
                     </details>}
-                    <Text size="sm" c="dimmed">Benchmark data unavailable. Original statement values remain unchanged.</Text>
+                    <Text size="sm" c="dimmed">Original statement values remain unchanged.</Text>
                   </Stack></Paper>}
+                  {report.market&&report.valuation&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
+                    <Title order={4}>Calculate historical scheme performance</Title>
+                    <Text size="sm" c="dimmed">Uses validated historical AMFI batches. Choose an appropriate total-return benchmark per scheme (optional). Benchmark import is restricted to management.</Text>
+                    {report.valuation.scheme_groups.map((g,i)=><NativeSelect key={i} label={g.name} value={benchmarkChoice[String(i)]??String(report.performance?.groups[i]?.benchmark?.id??"")} onChange={e=>setBenchmarkChoice(old=>({...old,[String(i)]:e.target.value}))} data={[{value:"",label:"No benchmark"},...benchmarkBatches.map(b=>({value:String(b.id),label:b.name+" · "+b.min_date+" – "+b.max_date+" (#"+b.id+")"}))]}/>)}
+                    <Button onClick={()=>run(async()=>{const chosen=Object.fromEntries(report.valuation!.scheme_groups.map((_,i)=>[String(i),benchmarkChoice[String(i)]??String(report.performance?.groups[i]?.benchmark?.id??"")]).filter(([,v])=>v).map(([k,v])=>[k,Number(v)]));const r=await request("reviews/"+report.id+"/performance",{version:report.version,benchmarks:chosen});show({...report,performance:r.performance,version:r.version});})}>Calculate & save performance</Button>
+                  </Stack></Paper>}
+                  {report.performance&&<PerformancePanel result={report.performance}/>}
                   {report.status === "draft" ? (
                     <>
                       <Textarea
@@ -454,7 +472,7 @@ export default function Internal() {
                                 );
                                 await refresh();
                                 await load(id);
-                                show(await request(path));
+                                setBenchmarkChoice({});show(await request(path));
                               })
                             }
                           >
@@ -487,7 +505,7 @@ export default function Internal() {
                                 {},
                                 "PATCH",
                               );
-                              show(await request(path));
+                              setBenchmarkChoice({});show(await request(path));
                             });
                           }}
                         />

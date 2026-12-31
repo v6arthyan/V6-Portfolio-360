@@ -128,5 +128,23 @@ class Flow(unittest.TestCase):
         match=confirmed.json()["market"]["positions"][0]
         self.assertEqual(match["method"],"management_confirmed")
         self.assertIsNone(match["indicative_value"])
+        raw=b"date,level\n2023-01-01,100\n2024-01-01,110\n"
+        params={"name":"Synthetic TRI","source":"Synthetic test","total_return_attested":"yes"}
+        br=client.post("/performance/benchmarks",data=params,files={"file":("tri.csv",raw)})
+        self.assertEqual(br.status_code,200)
+        bid=br.json()["batch"]
+        login("b")
+        self.assertEqual(client.post(su+"/performance",json={"version":3}).status_code,404)
+        login("a")
+        self.assertEqual(client.post("/performance/benchmarks",data=params,files={"file":("tri.csv",raw)}).status_code,403)
+        self.assertEqual(client.post(su+"/performance",json={"version":99}).status_code,409)
+        self.assertEqual(client.post(su+"/performance",json={"version":3,"benchmarks":{"999":bid}}).status_code,422)
+        perf=client.post(su+"/performance",json={"version":3,"benchmarks":{"0":bid}})
+        self.assertEqual(perf.status_code,200)
+        self.assertEqual(perf.json()["version"],4)
+        self.assertEqual(client.get(su).json()["performance"]["groups"][0]["benchmark"]["id"],bid)
+        self.assertEqual(client.post(url+"/performance",json={"version":4}).status_code,409)
+        self.assertEqual(client.post(su+"/market",json={"version":4,"target":"2024-01-01","batches":[batch]}).status_code,200)
+        self.assertNotIn("performance",client.get(su).json())
         login("a")
         self.assertNotIn(b"ABCDE1234F", Path(api.path).read_bytes())
