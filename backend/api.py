@@ -14,6 +14,7 @@ from engine import import_snapshot
 import market
 import valuation
 import performance
+import exposure
 
 app = FastAPI(title="V6 Portfolio 360", redoc_url=None)
 cipher = Fernet(os.environ["V6_KEY"])
@@ -55,6 +56,7 @@ with closing(sqlite3.connect(path)) as conn:
  """)
     conn.executescript(market.SCHEMA)
     conn.executescript(performance.SCHEMA)
+    conn.executescript(exposure.SCHEMA)
     conn.execute("INSERT OR IGNORE INTO staff VALUES (?,'Admin','HQ',1)", (admin,))
     conn.commit()
 
@@ -484,6 +486,7 @@ def market_review(rid:str,selection:MarketSelection,ctx=Depends(session)):
             "benchmark":None,"notice":"Indicative valuation uses unchanged statement units. No transactions after statement date are assumed."}
     data["market"]=result
     data.pop("performance",None)
+    data.pop("exposure",None)
     data["valuation"]=valuation.compute(data)
     db.execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
     log(ctx,"market.match",rid)
@@ -527,6 +530,7 @@ def resolve_market(rid:str,p:MarketResolution,ctx=Depends(session)):
     result["positions"][p.index]=match
     result["matched"]=sum(m["status"]=="matched" for m in result["positions"])
     data.pop("performance",None)
+    data.pop("exposure",None)
     data["valuation"]=valuation.compute(data)
     db=ctx[0]
     db.execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
@@ -564,3 +568,34 @@ def calculate_performance(rid:str,p:PerformanceSelection,ctx=Depends(session)):
     ctx[0].execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
     log(ctx,"performance.calculate",rid)
     return {"performance":result,"version":p.version+1}
+
+@app.get("/exposure/disclosures")
+def disclosures(ctx=Depends(session)):
+    return exposure.batch_list(ctx[0])
+
+@app.post("/exposure/disclosures")
+def upload_disclosure(file:UploadFile,nav_batch:int=Form(),code:str=Form(min_length=1,max_length=30),
+                      day:date=Form(),source:str=Form(min_length=5,max_length=500),
+                      exposure_attested:Literal["yes"]=Form(),ctx=Depends(session)):
+    check(ctx[1]["role"] in ("Admin","Management"))
+    try:bid=exposure.install(ctx[0],nav_batch,code,day,source,file.file.read(exposure.LIMIT+1))
+    except ValueError as e:raise HTTPException(422,str(e)) from None
+    log(ctx,"disclosure.import",str(bid))
+    return {"batch":bid}
+
+class ExposureSelection(BaseModel):
+    version:int
+    day:date
+    disclosures:dict[str,int]=Field(default_factory=dict,max_length=100)
+
+@app.post("/reviews/{rid}/exposure")
+def calculate_exposure(rid:str,p:ExposureSelection,ctx=Depends(session)):
+    row=review(ctx,rid)
+    check(row["version"]==p.version and row["status"]=="draft",409,"Stale or final review")
+    data=read(row["data"])
+    try:result=exposure.compute(ctx[0],data,p.day,p.disclosures)
+    except ValueError as e:raise HTTPException(422,str(e)) from None
+    data["exposure"]=result
+    ctx[0].execute("UPDATE reviews SET data=?,version=version+1 WHERE id=?",(seal(data),rid))
+    log(ctx,"exposure.calculate",rid)
+    return {"exposure":result,"version":p.version+1}

@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import Script from "next/script";
+import ExposurePanel, {type Exposure,type Disclosure} from "../ExposurePanel";
 import PerformancePanel, {type Performance,type Benchmark} from "../PerformancePanel";
 import {
   Container,
@@ -60,6 +61,7 @@ type Report = {
   market?: MarketResult;
   valuation?: ValuationResult;
   performance?:Performance;
+  exposure?:Exposure;
   positions: {
     scheme: string;
     plan: string;
@@ -94,6 +96,9 @@ export default function Internal() {
   const [refreshAllowed,setRefreshAllowed]=useState(false);
   const [mfBatch,setMfBatch]=useState("");
   const [sifBatch,setSifBatch]=useState("");
+  const [disclosures,setDisclosures]=useState<Disclosure[]>([]);
+  const [disclosureDate,setDisclosureDate]=useState("");
+  const [disclosureChoices,setDisclosureChoices]=useState<Record<string,string>>({});
   const [benchmarkBatches,setBenchmarkBatches]=useState<Benchmark[]>([]);
   const [benchmarkChoice,setBenchmarkChoice]=useState<Record<string,string>>({});
   const [navTarget,setNavTarget]=useState("");
@@ -142,7 +147,7 @@ export default function Internal() {
   }
   async function load(cid: string) {
     select(cid);
-    setNavTarget("");setBenchmarkChoice({});
+    setNavTarget("");setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});
     setResolveIndex("");setResolveChoices([]);setResolveCode("");
     show(null);
     setHistory([]);
@@ -157,6 +162,7 @@ export default function Internal() {
     setNavSources(status.sources);setRefreshAllowed(status.can_refresh);
     setAllBatches(await request("market/batches"));
     setBenchmarkBatches(await request("performance/benchmarks"));
+    setDisclosures(await request("exposure/disclosures"));
     setMfBatch(String(status.sources.find((s:NavBatch)=>s.kind==="MF")?.id??""));
     setSifBatch(String(status.sources.find((s:NavBatch)=>s.kind==="SIF")?.id??""));
   }
@@ -205,7 +211,16 @@ export default function Internal() {
                     <label><input type="checkbox" name="total_return_attested" value="yes" required/> I confirm these are authorised INR TRI data.</label>
                     <Button type="submit">Import benchmark</Button></Stack>
                   </form>
+                </details>
+                <details><summary>Import AMC scheme holding disclosure</summary>
+                  <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void run(async()=>{await request("exposure/disclosures",data);form.reset();await refreshNav()})}}>
+                    <Stack gap="xs"><NativeSelect name="nav_batch" label="AMFI identity batch" required data={allBatches.map(b=>({value:String(b.id),label:"#"+b.id+" · "+b.kind+" · "+b.max_date}))}/><TextInput name="code" label="Exact AMFI scheme or strategy code" required maxLength={30}/><TextInput name="day" label="Disclosure as of" type="date" required/><TextInput name="source" label="Authorised AMC source / reference" required minLength={5} maxLength={500}/>
+                    <Text size="xs">CSV columns: asset,isin,name,sector,market_cap,side,weight_pct,child_batch. Asset equity/debt/cash/fund/other; cap Large/Mid/Small/Other/Unknown; side long/short; positive economic exposure % NAV. Aggregate instrument and side; optional child batch for same-date FoF look-through.</Text>
+                    <input name="file" type="file" accept=".csv" required/><label><input type="checkbox" name="exposure_attested" value="yes" required/> I confirm the complete authorised disclosure and economic exposure basis, with derivative exposure mapped to its underlying ISIN and no double counting.</label><Button type="submit">Import disclosure</Button>
+                    </Stack>
+                  </form>
                 </details></>}
+                {disclosures.length>0&&<details><summary>Imported disclosures ({disclosures.length})</summary>{disclosures.map(d=><Text key={d.id} size="xs">#{d.id} · {d.scheme} · {d.day} · {d.reference_isin||"—"} · {d.source}</Text>)}</details>}
               </Stack>
             </Paper>
             <Paper p="lg" withBorder>
@@ -316,7 +331,7 @@ export default function Internal() {
                         variant="light"
                         key={r.id}
                         onClick={() =>
-                          run(async () => {setBenchmarkChoice({});show(await request("reviews/" + r.id));})
+                          run(async () => {setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});show(await request("reviews/" + r.id));})
                         }
                       >
                         {r.created} · {r.status}
@@ -393,7 +408,7 @@ export default function Internal() {
                       <NativeSelect label="SIF batch" value={sifBatch} onChange={e=>setSifBatch(e.target.value)} data={[{label:"None",value:""},...allBatches.filter(b=>b.kind==="SIF").map(b=>({label:"#"+b.id+" · "+b.min_date+" – "+b.max_date,value:String(b.id)}))]}/>
                       <TextInput label="NAV as of" type="date" min={report.as_of} value={navTarget||report.as_of} onChange={e=>setNavTarget(e.target.value)}/>
                     </SimpleGrid>
-                    <Button disabled={!mfBatch&&!sifBatch} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market",{version:report.version,target:navTarget||report.as_of,batches:[mfBatch,sifBatch].filter(Boolean).map(Number)});show({...report,market:r.market,valuation:r.valuation,performance:undefined,version:r.version});setBenchmarkChoice({});})}>Match and validate</Button>
+                    <Button disabled={!mfBatch&&!sifBatch} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market",{version:report.version,target:navTarget||report.as_of,batches:[mfBatch,sifBatch].filter(Boolean).map(Number)});show({...report,market:r.market,valuation:r.valuation,performance:undefined,exposure:undefined,version:r.version});setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});})}>Match and validate</Button>
                   </Stack></Paper>}
                   {report.market&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>NAV coverage · {report.market.matched}/{report.market.total_positions}</Title>
@@ -409,7 +424,7 @@ export default function Internal() {
                         <Button variant="light" disabled={!resolveBatch||resolveQuery.trim().length<2} onClick={()=>run(async()=>{setResolveChoices(await request("market/search?"+new URLSearchParams({batch:resolveBatch,q:resolveQuery})));setResolveCode("")})}>Search scheme master</Button>
                         <NativeSelect label="Confirm plan and option" value={resolveCode} onChange={e=>setResolveCode(e.target.value)} data={[{label:"Select",value:""},...resolveChoices.map(q=>({label:q.name+" · "+q.plan+" · "+q.option+" · "+(q.isin??q.code),value:q.code}))]}/>
                         <Textarea label="Evidence / reason for matching" value={resolveReason} onChange={e=>setResolveReason(e.target.value)}/>
-                        <Button disabled={resolveIndex===""||!resolveBatch||!resolveCode||resolveReason.trim().length<5} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market/resolve",{version:report.version,index:Number(resolveIndex),batch:Number(resolveBatch),code:resolveCode,reason:resolveReason});show({...report,market:r.market,valuation:r.valuation,performance:undefined,version:r.version});setBenchmarkChoice({});setResolveIndex("");setResolveCode("");setResolveReason("")})}>Confirm for this review</Button>
+                        <Button disabled={resolveIndex===""||!resolveBatch||!resolveCode||resolveReason.trim().length<5} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market/resolve",{version:report.version,index:Number(resolveIndex),batch:Number(resolveBatch),code:resolveCode,reason:resolveReason});show({...report,market:r.market,valuation:r.valuation,performance:undefined,exposure:undefined,version:r.version});setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});setResolveIndex("");setResolveCode("");setResolveReason("")})}>Confirm for this review</Button>
                       </Stack>
                     </details>}
                     <Text size="sm" c="dimmed">Original statement values remain unchanged.</Text>
@@ -421,6 +436,15 @@ export default function Internal() {
                     <Button onClick={()=>run(async()=>{const chosen=Object.fromEntries(report.valuation!.scheme_groups.map((_,i)=>[String(i),benchmarkChoice[String(i)]??String(report.performance?.groups[i]?.benchmark?.id??"")]).filter(([,v])=>v).map(([k,v])=>[k,Number(v)]));const r=await request("reviews/"+report.id+"/performance",{version:report.version,benchmarks:chosen});show({...report,performance:r.performance,version:r.version});})}>Calculate & save performance</Button>
                   </Stack></Paper>}
                   {report.performance&&<PerformancePanel result={report.performance}/>}
+                  {report.market&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
+                    <Title order={4}>Calculate portfolio overlap & exposure</Title>
+                    <Text size="sm" c="dimmed">Single disclosure date on or within 45 days before the statement. Unmatched schemes and missing underlying fund disclosures remain visible as incomplete coverage.</Text>
+                    <TextInput type="date" label="Common disclosure date" max={report.as_of} value={disclosureDate||report.exposure?.disclosure_date||disclosures.find(d=>d.day<=report.as_of)?.day||""} onChange={e=>{setDisclosureDate(e.target.value);setDisclosureChoices({})}}/>
+                    {report.exposure?.disclosure_date===(disclosureDate||report.exposure?.disclosure_date)&&report.exposure?.groups.filter(g=>(g.choices?.length??0)>1).map(g=><NativeSelect key={g.index} label={"Resolve disclosure source · "+g.name} value={disclosureChoices[String(g.index)]??String(g.batch??"")} onChange={e=>setDisclosureChoices(old=>({...old,[String(g.index)]:e.target.value}))} data={[{value:"",label:"Unresolved"},...(g.choices??[]).map(b=>({value:String(b.id),label:"#"+b.id+" · "+b.source}))]}/>)}
+                    <Button disabled={!(disclosureDate||report.exposure?.disclosure_date||disclosures.find(d=>d.day<=report.as_of)?.day)} onClick={()=>run(async()=>{const day=disclosureDate||report.exposure?.disclosure_date||disclosures.find(d=>d.day<=report.as_of)?.day;const choices=Object.fromEntries((report.exposure?.disclosure_date===day?(report.exposure?.groups??[]):[]).filter(g=>(g.choices?.length??0)>1).map(g=>[String(g.index),disclosureChoices[String(g.index)]??String(g.batch??"")]).filter(([,v])=>v).map(([k,v])=>[k,Number(v)]));const r=await request("reviews/"+report.id+"/exposure",{version:report.version,day,disclosures:choices});show({...report,exposure:r.exposure,version:r.version});})}>Calculate & save exposure</Button>
+                  </Stack></Paper>}
+                  {report.exposure&&<ExposurePanel result={report.exposure}/>}
+
                   {report.status === "draft" ? (
                     <>
                       <Textarea
@@ -472,7 +496,7 @@ export default function Internal() {
                                 );
                                 await refresh();
                                 await load(id);
-                                setBenchmarkChoice({});show(await request(path));
+                                setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});show(await request(path));
                               })
                             }
                           >
@@ -505,7 +529,7 @@ export default function Internal() {
                                 {},
                                 "PATCH",
                               );
-                              setBenchmarkChoice({});show(await request(path));
+                              setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});show(await request(path));
                             });
                           }}
                         />

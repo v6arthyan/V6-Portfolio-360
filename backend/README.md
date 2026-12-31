@@ -186,3 +186,59 @@ public Pages preview has only a one-date verified NAV reference and intentionall
 shows unavailable historical analytics until authorised data is loaded in the
 private service. Benchmark mappings, market histories and real client files
 must not be committed to the public repository.
+
+## M08 — Portfolio overlap and look-through exposure
+
+Management imports authorised, normalized monthly AMC holdings or strategy
+disclosures in CSV via `POST /exposure/disclosures`. Supply an existing
+AMFI identity batch and scheme/strategy code, the disclosure date, source,
+and complete economic exposure attestation. The reference NAV batch identifies
+the scheme only; it is not used to price the underlying securities. Direct and
+Regular variants share the underlying scheme identity.
+
+Header (one disclosure per file):
+```csv
+asset,isin,name,sector,market_cap,side,weight_pct,child_batch
+```
+Use asset equity/debt/cash/fund/other, ISIN for equity/debt/fund,
+sector and cap classification (Large/Mid/Small/Other/Unknown) for equity,
+side long/short and positive economic exposure as % of scheme NAV.
+Aggregate duplicates by instrument and side; equity derivative rows must use
+the underlying stock ISIN and signed economic exposure represented by side.
+Collateral, cash and economic derivative positions must not be double counted.
+A conventional long-only MF disclosure must reconcile to 100% within 0.5
+percentage points. Short/derivative overlays and SIF may exceed 100% gross;
+input gross above 500% is rejected as a safety limit, not a regulatory limit.
+Management attests data completeness and source; the system does not certify it.
+Native AMC PDF/XLSX parsing and automated disclosure downloads are not included.
+
+For FoF holdings, `child_batch` optionally refers to an already imported
+underlying disclosure with the same date and reference ISIN. Look-through
+replaces the fund row with scaled underlying exposures (no double counting),
+up to five levels; unresolved paths retain the fund allocation and mark
+coverage partial. Use the matching plan ISIN when linking a child. All rows
+are immutable, identical normalized disclosures deduplicate at scheme/date
+level; conflicting versions require explicit reviewer choice.
+
+Select a single disclosure date on or within 45 days before the original
+statement date; statement values weight the calculation, not later indicative
+NAV. This freshness window is a product default, not a regulatory assertion.
+Missing, conflicting or unresolved data remains unavailable. Portfolio-wide
+exposures shown are known amounts divided by the entire statement value;
+partial coverage is never rebased to 100%. Sector and cap conflicts are
+unclassified. Stock-level exposure is aggregated by ISIN; long/short are
+separate nonnegative magnitudes, gross is their sum, net is their difference.
+Pairwise overlap sums the minimum common long-stock weights as % scheme NAV
+(no equity normalization), comparing complete expanded equity-bearing schemes
+at the same date. It may exceed 100% with leveraged exposure. Concentration
+reports top five known long stock exposure and common securities. SIF table
+shows equity long, short, net and gross % of individual strategy NAV, not a
+regulatory compliance check. The output lists all input disclosure batch IDs
+and coverage; detailed UI caps stock/pair lists at 100 entries (counts remain
+complete), and the engine caps reviews at 100 positive schemes and 60,000
+expanded rows. Draft results save with optimistic versioning and audit;
+re-matching invalidates exposure; finalised snapshots remain fixed.
+
+The public preview defaults to the simulated Super Admin role. No authentication
+change is made to private routes. The public M08 view shows actual named scheme
+references but no fabricated holdings or overlap figures.

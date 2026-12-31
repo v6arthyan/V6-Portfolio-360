@@ -4,7 +4,7 @@ export const asOf=demo.asOf;
 export const clients=demo.clients;
 export const schemes=demo.funds;
 export const funds=Array.from(new Set(schemes.map(s=>s.name)));
-export const sections=["Summary","Holdings","Valuation","Scenario","Performance & risk"];
+export const sections=["Summary","Holdings","Valuation","Scenario","Performance & risk","Overlap & exposure"];
 export const sources=["CAS PDF","Investwell Mint Excel","Investwell Mint PDF"];
 export const initial=clients.map(c=>({date:c.date,source:sources[0],status:"Due",shift:0,notes:"",done:false,parts:sections}));
 export type Review=(typeof initial)[number];
