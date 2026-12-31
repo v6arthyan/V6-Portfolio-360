@@ -175,9 +175,9 @@ export default function Internal() {
   useEffect(() => {
     if (token) void run(refresh);
   }, [token]);
-  if (!audience)
+  if (process.env.NEXT_PUBLIC_V6_SAMPLE_MODE === "true" || !audience)
     return (
-      <Container py="xl">Internal access is disabled on this build.</Container>
+      <Container py="xl"><Title order={2}>V6 Portfolio 360</Title><Text mt="sm">Employee sign-in and data service are not configured for this build.</Text></Container>
     );
   return (
     <Container inert={busy} py="xl">

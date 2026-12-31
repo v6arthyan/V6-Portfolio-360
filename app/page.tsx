@@ -1,9 +1,8 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import Internal from "./internal/page";
 import { useLocalStorage } from "@mantine/hooks";
 import {
-  Alert,
   Avatar,
   Badge,
   Box,
@@ -30,7 +29,12 @@ import {
 import ReviewPanel, { Breakdown, GridTable } from "./ReviewPanel";
 import { asOf, clients, funds, schemes, initial, money, Review } from "./model";
 
+// One application entry point: production opens the signed-in employee
+// workspace; the static review build uses only clearly labelled sample data.
 export default function Workspace() {
+  return process.env.NEXT_PUBLIC_V6_SAMPLE_MODE === "true" ? <SampleWorkspace/> : <Internal/>;
+}
+function SampleWorkspace() {
   const [reviews, setReviews] = useLocalStorage({
     key: "v6-demo-reviews-m06",
     defaultValue: initial,
@@ -159,7 +163,7 @@ export default function Workspace() {
               ))}
             </Group>
             <NativeSelect
-              aria-label="Demo role"
+              aria-label="Sample role view"
               data={["RM", "Management", "Super Admin"]}
               value={role}
               onChange={(e) => {
@@ -173,13 +177,11 @@ export default function Workspace() {
       </Box>
       <Container size="xl" py="xl">
         <Stack gap="lg">
-          <Alert color="blue" variant="light" title="Public preview · Real scheme reference, fictional investor data">
-            Includes M04–M09 workflows. Client uploads and secure records belong in the private deployment. <Link href="/internal">Private workspace</Link>
-          </Alert>
+
           <Group justify="space-between">
             <Box>
               <Text size="sm" c="dimmed">
-                NAV reference · 29 Dec 2026 · Synthetic portfolio preview
+                V6 Arthgyan · Internal portfolio review
               </Text>
               <Title order={1} c="#142e4f">
                 {view === "Dashboard"
@@ -188,6 +190,7 @@ export default function Workspace() {
                     : "RM review workspace"
                   : view}
               </Title>
+              <Text size="xs" c="dimmed" mt={4}>Sample records only · NAV reference 29 Dec 2026 · Do not enter client information</Text>
             </Box>
             <Group>
               {manager && view !== "Review" && (
@@ -342,12 +345,12 @@ export default function Workspace() {
               <SimpleGrid cols={{base:1,sm:3}}>
                 {["MF NAV reference","SIF NAV reference","Market-data coverage"].map((t,i)=><Paper key={t} withBorder p="lg"><Text size="sm" c="dimmed">{t}</Text><Title order={3} mt={4}>{i===2?"6 plan records":asOf}</Title><Text size="xs" c="dimmed">{i===2?"Verified sample selection":"Pinned AMFI reference for demo"}</Text></Paper>)}
               </SimpleGrid>
-              <Paper withBorder p="lg"><Stack><Group justify="space-between"><Title order={3}>AMFI scheme master preview</Title><Badge color="teal" variant="light">Verified reference</Badge></Group>
-               <Text size="sm" c="dimmed">Official NAV snapshot, not a live feed. Private management users can refresh MF/SIF and upload historical text batches.</Text>
+              <Paper withBorder p="lg"><Stack><Group justify="space-between"><Title order={3}>AMFI scheme master</Title><Badge color="teal" variant="light">Verified reference</Badge></Group>
+               <Text size="sm" c="dimmed">Official NAV snapshot, not a live feed. Live refresh and historical imports require the connected data service and employee sign-in.</Text>
                <GridTable head={["Scheme","AMC / strategy provider","Plan","Option","AMFI code","ISIN","NAV (₹)","NAV date"]} body={schemes.map(s=>[s.name,s.amc,s.plan,s.option,s.code,s.isin,Number(s.nav).toLocaleString("en-IN",{maximumFractionDigits:4}),s.day])}/>
                <Group><Button component="a" href="https://www.amfiindia.com/net-asset-value/nav-download" target="_blank" rel="noreferrer" variant="light">AMFI MF data</Button><Button component="a" href="https://www.amfiindia.com/sif/latest-nav/nav-download" target="_blank" rel="noreferrer" variant="light">AMFI SIF data</Button></Group>
               </Stack></Paper>
-              <Paper withBorder p="lg"><Title order={4}>Development coverage</Title><GridTable head={["Module","Availability"]} body={[["M04 · CAS / Mint Excel / Mint PDF","Validated private parser"],["M05 · NAV master / historical batches","Implemented private backend"],["M06 · Holdings / valuation / cash flow","Implemented private backend"],["M07 · Benchmark and risk analytics","Implemented · history required"],["M08 · Overlap and SIF exposures","Implemented · disclosures required"],["M09 · Health score","Implemented · approved policy and inputs required"]]}/></Paper>
+              <Paper withBorder p="lg"><Title order={4}>Development coverage</Title><GridTable head={["Module","Availability"]} body={[["M04 · CAS / Mint Excel / Mint PDF","Validated parser"],["M05 · NAV master / historical batches","Implemented · data service required"],["M06 · Holdings / valuation / cash flow","Implemented · data service required"],["M07 · Benchmark and risk analytics","Implemented · history required"],["M08 · Overlap and SIF exposures","Implemented · disclosures required"],["M09 · Health score","Implemented · approved policy and inputs required"]]}/></Paper>
             </Stack>
           )}
           {view === "Research" && (
@@ -374,7 +377,7 @@ export default function Workspace() {
           )}
           {view === "Access" && (
             <Paper p="lg">
-              <Text>Access preview · Google Workspace disconnected</Text>
+              <Text>Sample staff access · Employee sign-in is not connected</Text>
               <GridTable
                 head={["Employee", "Role", "Scope"]}
                 body={[
@@ -387,7 +390,7 @@ export default function Workspace() {
             </Paper>
           )}
           <Text ta="center" size="xs" c="dimmed">
-            V6 Arthgyan LLP · AMFI reference snapshot · Synthetic investor records · Demo edits stay in your browser
+            V6 Arthgyan LLP · AMFI reference snapshot · Synthetic investor records · Sample edits stay in your browser
           </Text>
         </Stack>
       </Container>

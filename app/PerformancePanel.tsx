@@ -17,7 +17,7 @@ export default function PerformancePanel({result,preview=false}:{result:Performa
  return <Stack gap="md">
   <Group justify="space-between"><Title order={4}>Scheme performance & risk</Title><Badge color={count?"teal":"gray"} variant="light">{count}/{total} plans with historical returns</Badge></Group>
   <Text c="dimmed" size="sm">As of {result.as_of}. Scheme-level review; plan-specific Growth NAV performance is shown separately.</Text>
-  {preview&&<Alert color="blue" variant="light">Historical NAV and benchmark data have not been loaded in this public preview. The private workspace calculates these metrics after importing authorised market data. No illustrative returns are assigned to real funds.</Alert>}
+  {preview&&<Alert color="blue" variant="light">Historical NAV and benchmark data have not been loaded. Metrics require authorised market data imports; no illustrative returns are assigned to real funds.</Alert>}
   <Checkbox.Group label="Select review parameters" value={chosen} onChange={setChosen}><Group gap="sm" mt="xs">{[...periods,"Benchmark","Volatility","Drawdown","Rolling"].map(p=><Checkbox size="sm" key={p} value={p} label={p}/>)}</Group></Checkbox.Group>
   {result.groups.map((g,i)=><Paper key={i} withBorder p="md"><Stack gap="xs">
    <Group justify="space-between"><Text fw={650}>{g.name}</Text><Text size="sm" c="dimmed">Statement weight {g.weight_pct}%</Text></Group>
