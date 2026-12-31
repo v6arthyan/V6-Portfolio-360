@@ -517,6 +517,21 @@ def market_review(rid:str,selection:MarketSelection,ctx=Depends(session)):
     log(ctx,"market.match",rid)
     return {"market":result,"valuation":data["valuation"],"version":selection.version+1}
 
+@app.get("/market/master")
+def market_master(ctx=Depends(session)):
+    db, _ = ctx
+    sources = market.status(db)
+    rows = [dict(r) for r in db.execute("""
+        SELECT b.kind,q.code,q.day,q.amc,q.category,q.name,q.plan,q.option,q.isin,q.reinvest_isin,q.nav
+        FROM nav_heads h JOIN nav_batches b ON b.id=h.batch
+        JOIN nav_quotes q ON q.batch=b.id
+        WHERE q.day=(SELECT max(x.day) FROM nav_quotes x WHERE x.batch=q.batch AND x.code=q.code)
+        ORDER BY q.name,q.plan,q.code
+    """)]
+    return {"rows":rows,"sources":[{"kind":r["kind"],"count":sum(x["kind"]==r["kind"] for x in rows),"day":r["max_date"]} for r in sources],
+            "missing":[k for k in ("MF","SIF") if k not in {r["kind"] for r in sources}]}
+
+
 @app.get("/market/search")
 def search_market(batch:int,q:str,ctx=Depends(session)):
     check(2<=len(q.strip())<=120,422,"Enter 2–120 characters")

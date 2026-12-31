@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import Script from "next/script";
+import SchemeMaster from "../SchemeMaster";
 import {downloadCsv,downloadFile} from "../download";
 import HealthPanel, {PolicyEditor,type Health,type Policy,type Rules} from "../HealthPanel";
 import ExposurePanel, {type Exposure,type Disclosure} from "../ExposurePanel";
@@ -551,6 +552,7 @@ export default function Internal() {
                 </Stack>
               </Paper>
             )}
+            <SchemeMaster load={()=>request("market/master")}/>
             <Paper p="lg" withBorder>
               <Stack gap="sm">
                 <Title order={3}>AMFI market data</Title>

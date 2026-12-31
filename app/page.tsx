@@ -37,6 +37,7 @@ import ReviewPanel, { Breakdown, GridTable } from "./ReviewPanel";
 import { asOf, clients, funds, schemes, initial, money, Review, sources } from "./model";
 import {downloadCsv,downloadFile} from "./download";
 import sampleFiles from "./sample-files.json";
+import SchemeMaster from "./SchemeMaster";
 type Client=typeof clients[number];
 
 // One application entry point: production opens the signed-in employee
@@ -407,19 +408,7 @@ function SampleWorkspace() {
               </Stack>
             </Paper>
           )}
-          {view === "Market data" && (
-            <Stack>
-              <SimpleGrid cols={{base:1,sm:3}}>
-                {["MF NAV reference","SIF NAV reference","Market-data coverage"].map((t,i)=><Paper key={t} withBorder p="lg"><Text size="sm" c="dimmed">{t}</Text><Title order={3} mt={4}>{i===2?"6 plan records":asOf}</Title><Text size="xs" c="dimmed">{i===2?"Verified sample selection":"Pinned AMFI reference for demo"}</Text></Paper>)}
-              </SimpleGrid>
-              <Paper withBorder p="lg"><Stack><Group justify="space-between"><Title order={3}>AMFI scheme master</Title><Badge color="teal" variant="light">Verified reference</Badge></Group>
-               <Text size="sm" c="dimmed">Official NAV snapshot, not a live feed. Live refresh and historical imports require the connected data service and employee sign-in.</Text>
-               <GridTable head={["Scheme","AMC / strategy provider","Plan","Option","AMFI code","ISIN","NAV (₹)","NAV date"]} body={schemes.map(s=>[s.name,s.amc,s.plan,s.option,s.code,s.isin,Number(s.nav).toLocaleString("en-IN",{maximumFractionDigits:4}),s.day])}/>
-               <Group><Button component="a" href="https://www.amfiindia.com/net-asset-value/nav-download" target="_blank" rel="noreferrer" variant="light">AMFI MF data</Button><Button component="a" href="https://www.amfiindia.com/sif/latest-nav/nav-download" target="_blank" rel="noreferrer" variant="light">AMFI SIF data</Button></Group>
-              </Stack></Paper>
-              <Paper withBorder p="lg"><Title order={4}>Development coverage</Title><GridTable head={["Module","Availability"]} body={[["M04 · CAS / Mint Excel / Mint PDF","Validated parser"],["M05 · NAV master / historical batches","Implemented · data service required"],["M06 · Holdings / valuation / cash flow","Implemented · data service required"],["M07 · Benchmark and risk analytics","Implemented · history required"],["M08 · Overlap and SIF exposures","Implemented · disclosures required"],["M09 · Health score","Implemented · approved policy and inputs required"]]}/></Paper>
-            </Stack>
-          )}
+          {view === "Market data" && <SchemeMaster preview/>}
           {view === "Research" && (
             <Paper p="lg" withBorder>
               <Stack>

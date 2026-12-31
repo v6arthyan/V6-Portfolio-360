@@ -95,6 +95,13 @@ class Flow(unittest.TestCase):
         self.assertEqual(client.get("/audit").status_code, 403)
         login("admin")
         from test_market import feed
+        with patch("market.fetch",return_value=feed()):
+            self.assertEqual(client.post("/market/refresh?kind=SIF").status_code,200)
+        master=client.get("/market/master").json()
+        self.assertEqual(len(master["rows"]),20)
+        self.assertEqual(master["sources"][0]["count"],20)
+        self.assertEqual(master["rows"][0]["amc"],"Fictional SIF")
+        self.assertIn("MF",master["missing"])
         a=client.post("/market/history?kind=SIF",files={"file":("nav.txt",feed())})
         self.assertEqual(a.status_code,200)
         batch=a.json()["batch"]
