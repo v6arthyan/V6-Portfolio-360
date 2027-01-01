@@ -8,7 +8,7 @@ const RIGHTS = ['view','edit','upload','review','download','research','rate','de
 
 function mockDatabase() {
   const staff=new Map(),sessions=new Map(),tokens=new Set(),audit=[];
-  const DB={prepare(sql) {
+  const DB={async batch(statements){return Promise.all(statements.map(s=>s.run()));},prepare(sql) {
     const normalized=sql.replace(/\s+/g,' ').trim();
     let args=[];
     const statement={
@@ -17,6 +17,7 @@ function mockDatabase() {
         let changes=0;
         if(sql.startsWith('INSERT OR IGNORE INTO used_tokens')){
           if(!tokens.has(args[0])){tokens.add(args[0]);changes=1;}
+        }else if(sql.startsWith('DELETE FROM used_tokens WHERE expires')){changes=0;
         }else if(sql.startsWith('INSERT OR IGNORE INTO staff')){
           if(!staff.has(args[0])){staff.set(args[0],{email:args[0],active:0,permissions:'[]'});changes=1;}
         }else if(sql.startsWith('INSERT INTO sessions')){
@@ -154,3 +155,4 @@ test('M02 Cloudflare permissions, Google verification, audit, replay protection 
     assert.equal((await handle('/api/me',{cookie:cookie2})).status,401,'30-minute server timeout');
   }finally{globalThis.fetch=savedFetch;}
 });
+

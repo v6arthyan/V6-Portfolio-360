@@ -16,7 +16,7 @@ export function Breakdown({labels,values,title,percent=false}:{labels:string[],v
 }
 const Metric=({label,value,caption}:{label:string,value:string,caption?:string})=><Paper p="md" bg="#f3f6fa"><Text size="xs" c="dimmed">{label}</Text><Title order={3} mt={4}>{value}</Title>{caption&&<Text size="xs" c="dimmed" mt={4}>{caption}</Text>}</Paper>
 const panelStages:Stage[]=["Statement","Overview","Holdings","Valuation & SIP","Rebalance model","Report","Performance & risk","Overlap & exposure","Health score","Analysis selection","Alternatives","Follow-up"];
-export default function ReviewPanel({client:c,review:r,step,move,update,finish,prefs,manager,readOnly=false,canUpload=true,canDownload=true,saveTemplate,removeTemplate,setDefaults,chooseUpload}:{client:typeof clients[number],review:Review,step:number,move:(n:number)=>void,update:(p:Partial<Review>)=>void,finish:()=>void,prefs:Preferences,manager:boolean,readOnly?:boolean,canUpload?:boolean,canDownload?:boolean,saveTemplate:(t:Template)=>void,removeTemplate:(name:string)=>void,setDefaults:(t:Template)=>void,chooseUpload:()=>void}){
+export default function ReviewPanel({client:c,review:r,step,move,update,finish,prefs,manager,readOnly=false,canUpload=true,canDownload=true,printReport,saveTemplate,removeTemplate,setDefaults,chooseUpload}:{client:typeof clients[number],review:Review,step:number,move:(n:number)=>void,update:(p:Partial<Review>)=>void,finish:()=>void,prefs:Preferences,manager:boolean,readOnly?:boolean,canUpload?:boolean,canDownload?:boolean,printReport?:()=>void,saveTemplate:(t:Template)=>void,removeTemplate:(name:string)=>void,setDefaults:(t:Template)=>void,chooseUpload:()=>void}){
  const locked=readOnly||r.status==="Final";
  const w={...r.workspace,stage:panelStages[step]??"Overview"};
  const selectWorkspace=(next:WorkspaceState)=>{if(!locked)update({workspace:next,parts:next.report_sections,status:"Draft"});else move(panelStages.indexOf(next.stage))};
@@ -73,8 +73,9 @@ export default function ReviewPanel({client:c,review:r,step,move,update,finish,p
    {step===8&&enabled(w,analysisByStage["Health score"]!)&&health}
    {step===5&&<><Checkbox.Group value={r.parts} onChange={parts=>edit({parts,workspace:{...r.workspace,report_sections:parts}})}><Group>{sections.map(s=><Checkbox key={s} value={s} label={s} disabled={locked}/>)}</Group></Checkbox.Group><Textarea label="Review notes · sample text only" value={r.notes} disabled={locked} onChange={e=>edit({notes:e.target.value})}/>
       <div id="report"><Stack gap="lg"><Title order={3}>V6 Portfolio 360 · {c.name}</Title><Text size="sm">Fictional portfolio review · Official NAV date {asOf}</Text>{[summary,holdings,valuation,scenario,performance,overlap,health].map((part,i)=>r.parts.includes(sections[i])&&<div key={i}>{part}</div>)}<Text>{r.notes}</Text><Text size="xs">Illustrative portfolio only. Real scheme names and NAVs are included for interface testing. Not for distribution or investment decisions.</Text></Stack></div>
-      <TextInput type="date" label="Next review date" value={r.date} disabled={locked} onChange={e=>edit({date:e.currentTarget.value})}/><Group><Button disabled={!r.parts.length||!canDownload} variant="light" onClick={()=>window.print()}>Print / PDF</Button><Button disabled={!r.parts.length||locked} onClick={finish}>Finalise & schedule</Button></Group>
+      <TextInput type="date" label="Next review date" value={r.date} disabled={locked} onChange={e=>edit({date:e.currentTarget.value})}/><Group><Button disabled={!r.parts.length||!canDownload} variant="light" onClick={printReport??(()=>window.print())}>Print / PDF</Button><Button disabled={!r.parts.length||locked} onClick={finish}>Finalise & schedule</Button></Group>
    </>}
   </>
  </Stack></Paper>
 }
+

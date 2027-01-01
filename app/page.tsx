@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Internal from "./internal/page";
+import ConnectedWorkspace from "./ConnectedWorkspace";
 import { useLocalStorage } from "@mantine/hooks";
 import {
   Avatar,
@@ -45,6 +46,10 @@ type Client=typeof clients[number];
 // One application entry point: production opens the signed-in employee
 // workspace; the static review build uses only clearly labelled sample data.
 export default function Workspace() {
+  const [origin,setOrigin]=useState("");
+  const portal=process.env.NEXT_PUBLIC_V6_ACCESS_PORTAL;
+  useEffect(()=>{const current=window.location.origin;setOrigin(current);if(portal&&current!==new URL(portal).origin)window.location.replace(new URL(portal).origin+"/");},[portal]);
+  if(portal){if(origin===new URL(portal).origin)return <ConnectedWorkspace/>;return <Container py="xl"><Title order={2}>V6 Portfolio 360</Title><Text mt="sm">Opening your secure employee workspace…</Text><Button component="a" href={new URL(portal).origin+"/"} mt="md">Continue to sign in</Button></Container>}
   return process.env.NEXT_PUBLIC_V6_SAMPLE_MODE === "true" ? <SampleWorkspace/> : <Internal/>;
 }
 function SampleWorkspace() {
@@ -499,3 +504,4 @@ function SampleWorkspace() {
     </Box>
   );
 }
+

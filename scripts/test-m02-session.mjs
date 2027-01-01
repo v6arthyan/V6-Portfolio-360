@@ -7,7 +7,8 @@ const db = new DatabaseSync(":memory:");
 db.exec(`CREATE TABLE staff(email TEXT PRIMARY KEY,active INTEGER NOT NULL DEFAULT 0,permissions TEXT NOT NULL DEFAULT '[]',requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE sessions(key_hash TEXT PRIMARY KEY,email TEXT NOT NULL,touched INTEGER NOT NULL,created INTEGER NOT NULL);
 CREATE TABLE used_tokens(token_hash TEXT PRIMARY KEY,expires INTEGER NOT NULL);
-CREATE TABLE audit(id INTEGER PRIMARY KEY AUTOINCREMENT,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
+CREATE TABLE audit(id INTEGER PRIMARY KEY AUTOINCREMENT,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE portfolio_pilot(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,payload TEXT NOT NULL,last_operation TEXT NOT NULL);`);
 const DB = {
   prepare(sql) { return { bind(...args) { return {
     async first(){return db.prepare(sql).get(...args) || null;},
@@ -20,7 +21,7 @@ const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048});
 const jwk={...publicKey.export({format:"jwk"}),kid:"test-key",use:"sig"};
 const originalFetch=globalThis.fetch;
 globalThis.fetch=async url=>{assert.equal(url,"https://www.googleapis.com/oauth2/v3/certs");return Response.json({keys:[jwk]});};
-const env={DB,ADMIN_EMAIL:"admin@example.test",WORKSPACE_DOMAIN:"example.test",GOOGLE_CLIENT_ID:"fixture-client",DEMO:{async fetch(req){assert.equal(req.headers.get("Cookie"),null);return new Response("fixture-dashboard");}}};
+const env={DB,PORTFOLIO_KEY:"12".repeat(32),ADMIN_EMAIL:"admin@example.test",WORKSPACE_DOMAIN:"example.test",GOOGLE_CLIENT_ID:"fixture-client",DEMO:{async fetch(req){assert.equal(req.headers.get("Cookie"),null);return new Response("fixture-dashboard");}}};
 const origin="https://workspace.example.test";
 let nonce=0;
 const now=()=>Math.floor(Date.now()/1000);
@@ -59,6 +60,30 @@ try{
  check(await req("/api/check?right=view",{cookie:employee}),200);
  for(const right of ["edit","upload","review","download","research","rate","delete"])check(await req("/api/check?right="+right,{cookie:employee}),403);
  check(await req("/api/staff",{cookie:employee}),403);
+ check(await req("/api/portfolio"),401);
+ const getPortfolio=async cookie=>{const response=await req("/api/portfolio",{cookie});check(response,200);return response.json()};
+ const op=(cookie,body,csrf=true)=>req("/api/portfolio",{method:"POST",cookie,body,csrf});
+ let pilot=await getPortfolio(admin);assert.equal(pilot.clients.length,6);
+ const row=pilot.clients[0];
+ const oldRevision=pilot.revision;
+ for(const action of ["create","rename","archive","upload","review","download","rate","template","defaults"])check(await op(employee,{revision:oldRevision,action,id:row.id}),403);
+ check(await op(admin,{revision:oldRevision,action:"create"},false),403);
+ let result=await op(admin,{revision:oldRevision,action:"create"});check(result,200);pilot=await result.json();assert.equal(pilot.clients.length,7);
+ check(await op(admin,{revision:oldRevision,action:"create"}),409);
+ const added=pilot.clients.at(-1);
+ check(await op(admin,{revision:pilot.revision,action:"rename",id:added.id,label:"Real client name"}),422);
+ result=await op(admin,{revision:pilot.revision,action:"rename",id:added.id,label:"Demo Investor 07 QA"});check(result,200);pilot=await result.json();
+ result=await op(admin,{revision:pilot.revision,action:"review",id:added.id,patch:{notes:"fictional pilot check",status:"Draft"}});check(result,200);pilot=await result.json();
+ assert.equal((await getPortfolio(employee)).clients.at(-1).review.notes,"fictional pilot check");
+ assert.ok(!db.prepare("SELECT payload FROM portfolio_pilot").get().payload.includes("fictional pilot check"));
+ result=await op(admin,{revision:pilot.revision,action:"review",id:added.id,patch:{status:"Final"}});check(result,200);pilot=await result.json();
+ check(await op(admin,{revision:pilot.revision,action:"review",id:added.id,patch:{notes:"changed final"}}),409);
+ check(await op(admin,{revision:pilot.revision,action:"upload",id:added.id,format:"pdf",hash:"invalid"}),422);
+ result=await op(admin,{revision:pilot.revision,action:"upload",id:added.id,format:"pdf",hash:"77b4c010006e999b2b8582d414cb703abcfbe1b95ca22427828a7bb254893944"});check(result,200);pilot=await result.json();
+ assert.equal(pilot.clients.at(-1).priorReviews,1);
+ result=await op(admin,{revision:pilot.revision,action:"archive",id:added.id});check(result,200);pilot=await result.json();assert.equal(pilot.clients.length,6);
+ assert.ok(db.prepare("SELECT count(*) AS n FROM audit WHERE action='portfolio.archive'").get().n===1);
+
  check(await req("/api/staff",{cookie:admin}),200);
  check(await req("/api/logout",{method:"POST",cookie:employee,csrf:false}),403);
  const key=createHash("sha256").update(employee.split("=")[1]).digest("hex");
@@ -80,11 +105,15 @@ try{
  assert.equal(await (await req("/",{cookie:research})).text(),"fixture-dashboard");
  check(await req("/api/check?right=view",{cookie:research}),403);
  check(await req("/api/check?right=research",{cookie:research}),200);
+ const researchState=await getPortfolio(research);assert.equal(researchState.clients.length,0);assert.equal(researchState.ratings.length,5);assert.equal(researchState.prefs,null);
+ check(await op(research,{revision:researchState.revision,action:"rate",index:0,rating:"Approved"}),403);
+
  db.prepare("UPDATE sessions SET touched=? WHERE email=?").run(now()-1801,email);
  check(await req("/api/me",{cookie:research}),401);
  assert.ok(db.prepare("SELECT count(*) AS n FROM audit WHERE action='permission.denied'").get().n>=8);
  assert.ok(db.prepare("SELECT count(*) AS n FROM audit WHERE action='session.timeout'").get().n===1);
  check(await req("/api/logout",{method:"POST",cookie:admin}),200);
  check(await req("/api/me",{cookie:admin}),401);
- console.log("M02 integration: signed tokens, domain, replay, approval, eight permissions, CSRF, renewal, inactivity, revocation, audit and research-only access passed");
+ console.log("M02 integration: signed tokens, domain, replay, approval, eight permissions, CSRF, renewal, inactivity, revocation, encrypted portfolio persistence, permissions, stale revisions, audit and research-only access passed");
 }finally{globalThis.fetch=originalFetch;db.close();}
+

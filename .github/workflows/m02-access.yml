@@ -3,8 +3,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "cloudflare/m02-access-worker.mjs"
-      - "cloudflare/m02-access.test.mjs"
+      - "cloudflare/**"
+      - "scripts/test-m02-session.mjs"
       - ".github/workflows/m02-access.yml"
   workflow_dispatch:
 permissions:
@@ -19,7 +19,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Verify worker module syntax
-        run: node --check cloudflare/m02-access-worker.mjs
-      - name: Run OAuth, access control and session regression tests
+      - name: Verify Worker modules
+        run: |
+          node --check cloudflare/m02-access-worker.mjs
+          node --check cloudflare/m02-portfolio.mjs
+      - name: OAuth and session regression
         run: node --test cloudflare/m02-access.test.mjs
+      - name: Encrypted D1 portfolio integration and permissions
+        run: node scripts/test-m02-session.mjs
