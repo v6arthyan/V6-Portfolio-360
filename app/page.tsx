@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Internal from "./internal/page";
 import { useLocalStorage } from "@mantine/hooks";
 import {
@@ -48,6 +48,37 @@ export default function Workspace() {
   return process.env.NEXT_PUBLIC_V6_SAMPLE_MODE === "true" ? <SampleWorkspace/> : <Internal/>;
 }
 function SampleWorkspace() {
+  const accessPortal = process.env.NEXT_PUBLIC_V6_ACCESS_PORTAL;
+  useEffect(() => {
+    if (!accessPortal || window.location.origin !== new URL(accessPortal).origin) return;
+    let lastActivity = Date.now();
+    const markActivity = () => { lastActivity = Date.now(); };
+    const events = ["pointerdown", "keydown", "input", "scroll"] as const;
+    events.forEach(event => window.addEventListener(event, markActivity, { passive: true }));
+    const timer = window.setInterval(async () => {
+      if (Date.now() - lastActivity >= 30 * 60 * 1000) {
+        window.location.replace("/login");
+        return;
+      }
+      if (Date.now() - lastActivity < 90 * 1000) {
+        try {
+          const response = await fetch("/api/heartbeat", {
+            method: "POST",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: { "X-V6-Request": "1" },
+          });
+          if (!response.ok) window.location.replace("/login");
+        } catch {
+          window.location.replace("/login");
+        }
+      }
+    }, 60 * 1000);
+    return () => {
+      window.clearInterval(timer);
+      events.forEach(event => window.removeEventListener(event, markActivity));
+    };
+  }, [accessPortal]);
   const [records,setRecords]=useLocalStorage<Client[]>({key:"v6-demo-clients-m10",defaultValue:clients});
   const [savedReviews, setReviews] = useLocalStorage({
     key: "v6-demo-reviews-m06",
@@ -193,7 +224,11 @@ function SampleWorkspace() {
                 </Button>
               ))}
             </Group>
-            <Text>Super Admin</Text>
+            {accessPortal ? (
+              <Button component="a" href={accessPortal} color="orange.5" variant="light" size="sm">
+                Staff access &amp; sign out
+              </Button>
+            ) : <Text>Sample admin view</Text>}
 
           </Group>
         </Container>
@@ -212,7 +247,7 @@ function SampleWorkspace() {
 
                   : view}
               </Title>
-              <Text size="xs" c="dimmed" mt={4}>Sample records only · NAV reference 29 Dec 2026 · Do not enter client information</Text>
+              <Text size="xs" c="dimmed" mt={4}>Fictional-data preview only · NAV reference 29 Dec 2026 · No real client uploads · Staff permissions are enforced by the secure access portal, not this training preview.</Text>
             </Box>
             <Group>
 
