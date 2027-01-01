@@ -8,7 +8,10 @@ const staticDemo = githubPages || cloudflareDemo
 const sample = staticDemo || (process.env.NODE_ENV !== 'production' && process.env.V6_SAMPLE_MODE === 'true')
 
 const config: NextConfig = {
-  env: { NEXT_PUBLIC_V6_SAMPLE_MODE: sample ? 'true' : 'false' },
+  env: {
+    NEXT_PUBLIC_V6_SAMPLE_MODE: sample ? 'true' : 'false',
+    NEXT_PUBLIC_V6_ACCESS_PORTAL: cloudflareDemo ? 'https://v6-portfolio-360-access.customercare-e45.workers.dev/admin' : '',
+  },
   ...(staticDemo ? { output: 'export', images: { unoptimized: true } } : {}),
   ...(githubPages ? { basePath: '/V6-Portfolio-360' } : {}),
 }
