@@ -14,3 +14,8 @@ CREATE TABLE IF NOT EXISTS mint_snapshots (
  UNIQUE(client_id, as_of, id)
 );
 CREATE INDEX IF NOT EXISTS mint_snapshots_client_date ON mint_snapshots(client_id,as_of DESC,created_at DESC);
+CREATE TABLE IF NOT EXISTS scheme_research (
+ scheme_key TEXT PRIMARY KEY,
+ status TEXT NOT NULL CHECK(status IN ('Approved','Watchlist','Restricted','Not reviewed')),
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

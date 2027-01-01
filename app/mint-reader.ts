@@ -6,7 +6,7 @@ export function workbookInput(sheets:{data:unknown[][]}[]):MintInput{
   if(data.length>10000||data.some(r=>r.length>40))throw Error("Workbook exceeds supported dimensions");
   const n=data.slice(0,20).findIndex(r=>header.every((h,i)=>norm(r[i]).toUpperCase()===h));
   if(n<0)return [];
-  return [{metadata:data.map(r=>norm(r[0])).join("\n"),rows:data.slice(n+1).map(r=>r.map(c=>c==null?null:norm(c)))}];
+  return [{metadata:data.map((r,i)=>{const line=r.map(norm).filter(Boolean).join(" ");return i<=n||/\b[A-Z]{5}[0-9]{4}[A-Z]\b/.test(line)||/^\s*(?:client|investor|holder|name)\s*(?:name)?\s*:/i.test(line)?line:norm(r[0])}).join("\n"),rows:data.slice(n+1).map(r=>r.map(c=>c==null?null:norm(c)))}];
  });
  if(matches.length!==1)throw Error("Expected one Mint folio-level Portfolio Valuation Report worksheet");
  return {format:"xlsx",...matches[0]};

@@ -19,6 +19,29 @@ function number(s,field,optional=false){
 function cents(s,field){const v=number(s,field),negative=v.startsWith("-"),[a,b=""]=v.replace(/^-/,"").split(".");const n=BigInt(a)*100n+BigInt((b+"00").slice(0,2))+(Number(b[2]||0)>=5?1n:0n);return negative?-n:n}
 const fmt=n=>{const neg=n<0n; if(neg)n=-n; return (neg?"-":"")+n/100n+"."+String(n%100n).padStart(2,"0")};
 const close=(a,b)=>a-b<=100n&&b-a<=100n;
+// Extract an unambiguous investor identifier from statement text, not the filename.
+export function statementIdentity(input,manualPan="",manualName=""){
+ check(input&&["xlsx","pdf"].includes(input.format)&&typeof input.metadata==="string"&&input.metadata.length<=60000&&Array.isArray(input.rows)&&input.rows.length<=2000,"Invalid report data");
+ const ids=[...new Set(input.metadata.match(PAN)||[])];
+ check(ids.length===1,"Statement must contain exactly one readable PAN; use an individual investor statement");
+ const pan=ids[0];
+ check(!manualPan||manualPan===pan,"Entered PAN does not match the statement");
+ const names=new Set();
+ const nameCandidate=v=>{
+   let n=clean(v).replace(/^(?:(?:client|investor|holder|applicant)(?:\s+name)?|name)\s*[:–-]\s*/i,"").replace(/\s*(?:\(|\[)?\s*(?:PAN(?:\s*(?:NO\.?|NUMBER))?\s*[:–-]?\s*)?[(:\[]?\s*$/i,"").trim();
+   if(label(n)&&/^[\p{L}][\p{L} .,'’&-]*$/u.test(n)&&! /^(?:pan|portfolio|valuation|report|scheme|address|client|investor|holder|name|folio|as on|mobile|email|disclaimer)\b/i.test(n))names.add(n);
+ };
+ const lines=input.metadata.split(/\r?\n/);
+ for(const line of lines){
+   const explicit=line.match(/^(?:(?:client|investor|holder|applicant)\s+name|name)\s*[:–-]\s*(.+)$/i);
+   if(explicit)nameCandidate(explicit[1].split(pan)[0]);
+   if(line.includes(pan))nameCandidate(line.split(pan)[0].replace(/\bPAN\b.*$/i,""));
+ }
+ const unique=[...names].filter((n,i,a)=>a.findIndex(x=>x.toLowerCase()===n.toLowerCase())===i);
+ const detected=unique.length===1?unique[0]:null;
+ check(!manualName||label(manualName),"Enter a valid client name");
+ return {pan,name:manualName?manualName.trim():detected,detectedName:detected};
+}
 export function reconcile(input,expectedPan){
  check(validPan(expectedPan),"Enter a valid PAN");
  check(input&&["xlsx","pdf"].includes(input.format)&&typeof input.metadata==="string"&&input.metadata.length<=60000&&Array.isArray(input.rows)&&input.rows.length<=2000,"Invalid report data");
@@ -98,20 +121,20 @@ export async function mintLive(request,env,user,headers={}){
  const right={import:"upload",validate:"upload",rename:"edit",archive:"delete",download:"download"}[p.action];
  if(!can(right)){await audit("denied",p.action).run();return problem(403,"Permission denied")}
  if(p.action==="validate"||p.action==="import"){
-  let report;try{report=reconcile(p.report,p.pan)}catch(e){return problem(422,e.message)}
-  if(p.action==="validate")return response({report},200,headers);
-  if(!label(p.name))return problem(422,"Enter client name");
-  const id=await tag(k,"pan:"+p.pan), existing=await db.prepare("SELECT payload,revision,archived FROM mint_clients WHERE id=?").bind(id).first();
+  let report,identity;try{identity=statementIdentity(p.report,p.pan||"",p.name||"");report=reconcile(p.report,identity.pan)}catch(e){return problem(422,e.message)}
+  const id=await tag(k,"pan:"+identity.pan), existing=await db.prepare("SELECT payload,revision,archived FROM mint_clients WHERE id=?").bind(id).first();
   if(existing?.archived)return problem(409,"Client is archived; contact Super Admin");
   if(p.clientId&&p.clientId!==id)return problem(422,"Selected client PAN does not match statement");
   if(!existing&&!can("edit"))return problem(403,"Client edit permission required to create a new client");
-  if(existing&&p.clientId!==id)return problem(409,"Client already exists. Select the existing client before importing.");
   const old=existing?await open(k,id,existing.payload):null;
+  const resolvedName=old?.name??identity.name;
+  if(p.action==="validate")return response({report,identity:{pan:identity.pan,name:resolvedName,detectedName:identity.detectedName,clientId:existing?id:null,existing:!!existing}},200,headers);
+  if(!label(resolvedName))return problem(422,"Client name not detected; enter it before saving");
   const snapshotId=await tag(k,"snapshot:"+id+":"+JSON.stringify({...report,format:undefined}));
   if(await db.prepare("SELECT id FROM mint_snapshots WHERE id=?").bind(snapshotId).first())return problem(409,"This statement is already imported");
   // Latest valuation summary is only updated by an equal/newer dated snapshot.
   const summary=!old||report.asOf>=old.asOf?{total:report.total,asOf:report.asOf,holdings:report.positions.length}:{total:old.total,asOf:old.asOf,holdings:old.holdings};
-  const payload=await seal(k,id,{name:old?.name??p.name.trim(),pan:p.pan,...summary}),cipher=await seal(k,snapshotId,report);
+  const payload=await seal(k,id,{name:resolvedName,pan:identity.pan,...summary}),cipher=await seal(k,snapshotId,report);
   if(cipher.length>800000)return problem(422,"Statement is too large");
   // INSERT SELECT / conditional audit use optimistic revision; entire batch commits atomically.
   const rev=existing?.revision??0;
@@ -134,5 +157,20 @@ export async function mintLive(request,env,user,headers={}){
  const old=await open(k,p.id,row.payload),cipher=await seal(k,p.id,{...old,name:p.action==="rename"?p.name.trim():old.name});
  const result=await db.batch([db.prepare("UPDATE mint_clients SET payload=?,revision=revision+1,archived=? WHERE id=? AND revision=? AND archived=0").bind(cipher,p.action==="archive"?1:0,p.id,row.revision),db.prepare("INSERT INTO audit(actor,action,target) SELECT ?,?,? FROM mint_clients WHERE id=? AND payload=?").bind(user.email,"mint."+p.action,p.id,p.id,cipher)]);
  if(result[0].meta.changes!==1)return problem(409,"Client changed; refresh and retry");
+ return response({ok:true},200,headers);
+}
+
+// Research classifications are independent of training data and shared across employees.
+export async function schemeResearch(request,env,user,headers={}){
+ if(!user.permissions.includes("research"))return problem(403,"Research permission required");
+ if(request.method==="GET"){
+  const rows=(await env.DB.prepare("SELECT scheme_key,status FROM scheme_research").bind().all()).results;
+  return response({ratings:rows},200,headers);
+ }
+ if(request.method!=="POST")return problem(405,"Method not allowed");
+ if(!user.permissions.includes("rate"))return problem(403,"Rating permission required");
+ let p;try{p=await bounded(request)}catch{return problem(400,"Invalid request")}
+ if(typeof p?.key!=="string"||p.key.length<5||p.key.length>600||!["Approved","Watchlist","Restricted","Not reviewed"].includes(p.status)||/\bdirect\s+plan\b/i.test(p.key))return problem(422,"Invalid scheme classification");
+ await env.DB.batch([env.DB.prepare("INSERT INTO scheme_research(scheme_key,status) VALUES(?,?) ON CONFLICT(scheme_key) DO UPDATE SET status=excluded.status,updated_at=CURRENT_TIMESTAMP").bind(p.key,p.status),env.DB.prepare("INSERT INTO audit(actor,action,target) VALUES(?,?,?)").bind(user.email,"research.rate",p.key+" · "+p.status)]);
  return response({ok:true},200,headers);
 }

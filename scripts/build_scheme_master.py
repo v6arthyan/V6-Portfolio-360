@@ -1,10 +1,11 @@
 """Publish only public AMFI market reference data during the GitHub Pages build."""
 import json
 import os
+import re
 import sys
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
-if os.getenv("GITHUB_PAGES") != "true":
+if os.getenv("GITHUB_PAGES") != "true" and os.getenv("CLOUDFLARE_DEMO") != "true":
     sys.exit(0)
 sys.path.insert(0, str(root / "backend"))
 from market import parse, fetch
@@ -17,6 +18,8 @@ for kind in ("MF","SIF"):
             raise ValueError("Incomplete feed")
         latest = {}
         for r in data:
+            if r[5] == "Direct" or re.search(r"\bdirect\b", r[4], re.I):
+                continue
             if r[0] not in latest or r[1]>latest[r[0]][1]:
                 latest[r[0]]=r
         rows.extend(dict(zip(fields,r),kind=kind) for r in latest.values())

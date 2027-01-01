@@ -1,4 +1,4 @@
-import {mintLive} from "./mint-live.mjs";
+import {mintLive,schemeResearch} from "./mint-live.mjs";
 import {portfolio} from "./m02-portfolio.mjs";
 // V6 Portfolio 360 | M02 access service
 // Standalone, Google Workspace authenticated, D1-backed, no portfolio data.
@@ -214,6 +214,7 @@ export default {
     if(!user.permissions.includes(right)){await audit(env.DB,user.email,"permission.denied",right);return problem(403,"Permission denied");}
     return json({allowed:true},200,sessionHeaders);
    }
+   if(path==="/api/research")return await schemeResearch(request,env,user,sessionHeaders);
    if(path==="/api/mint")return await mintLive(request,env,user,sessionHeaders);
    if(path==="/api/portfolio")return await portfolio(request,env,user,sessionHeaders);
    if(user.role!=="Admin"){await audit(env.DB,user.email,"permission.denied","staff administration");return problem(403,"Super Admin only");}
