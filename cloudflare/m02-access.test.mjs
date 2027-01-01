@@ -44,7 +44,7 @@ function mockDatabase() {
       },
       async all(){
         if(sql.startsWith('SELECT email,active,permissions,requested_at')){
-          return {results:[...staff.values()].filter(s=>s.email!==args[0])};
+          return {results:[...staff.values()].filter(s=>s.email!==args[0]).map(s=>({...s,access_state:s.active?'approved':audit.some(a=>a.target===s.email&&a.action==='staff.deactivate')?'revoked':'pending'}))};
         }
         if(sql.startsWith('SELECT actor,action,target,occurred_at'))return {results:audit.slice().reverse()};
         throw Error('Unhandled test query: '+normalized);
@@ -126,9 +126,10 @@ test('M02 Cloudflare permissions, Google verification, audit, replay protection 
     const pending=await handle('/api/login',{method:'POST',body:{credential:employeeJWT}});
     assert.equal(pending.status,403,'employee must be approved');
     const staff=await(await handle('/api/staff',{cookie:adminCookie})).json();
-    assert.equal(staff.length,1);assert.equal(staff[0].active,false);
+    assert.equal(staff.length,1);assert.equal(staff[0].active,false);assert.equal(staff[0].access_state,'pending');
     assert.equal((await handle('/api/staff/employee%40vsix.co.in',{method:'PUT',cookie:adminCookie,body:{active:true,permissions:['edit']}})).status,422,'edit requires view');
     assert.equal((await handle('/api/staff/employee%40vsix.co.in',{method:'PUT',cookie:adminCookie,body:{active:true,permissions:['view']}})).status,200,'superadmin approval');
+    assert.equal((await(await handle('/api/staff',{cookie:adminCookie})).json())[0].access_state,'approved');
     const employeeLogin=await handle('/api/login',{method:'POST',body:{credential:employeeJWT}});
     assert.equal(employeeLogin.status,200);
     const employeeCookie=cookie(employeeLogin);
@@ -139,6 +140,7 @@ test('M02 Cloudflare permissions, Google verification, audit, replay protection 
     assert.equal((await handle('/api/staff/employee%40vsix.co.in',{method:'PUT',cookie:employeeCookie,body:{active:true,permissions:RIGHTS}})).status,403,'employee cannot elevate');
     assert.equal((await handle('/api/staff/employee%40vsix.co.in',{method:'PUT',cookie:adminCookie,body:{active:false,permissions:['view']}})).status,200);
     assert.equal((await handle('/api/me',{cookie:employeeCookie})).status,401,'deactivated session revoked');
+    assert.equal((await(await handle('/api/staff',{cookie:adminCookie})).json())[0].access_state,'revoked');
     assert.equal(proxied.every(x=>!x.hasCookie),true,'downstream never receives session cookie');
     const seen=proxied.length;
     await handle('/dashboard',{cookie:employeeCookie});

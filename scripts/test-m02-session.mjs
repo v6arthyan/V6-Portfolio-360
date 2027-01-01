@@ -52,11 +52,13 @@ try{
  assert.equal(await (await req("/",{cookie:admin})).text(),"fixture-dashboard");
  const email="employee@example.test";
  check(await login(credential(email)),403);
- const list=await (await req("/api/staff",{cookie:admin})).json();assert.equal(list.length,1);assert.equal(list[0].active,false);
+ const list=await (await req("/api/staff",{cookie:admin})).json();assert.equal(list.length,1);assert.equal(list[0].active,false);assert.equal(list[0].access_state,"pending");
  const staffpath="/api/staff/"+encodeURIComponent(email);
  const update=(active,permissions)=>req(staffpath,{method:"PUT",cookie:admin,body:{active,permissions}});
  check(await update(true,["upload"]),422);
+ check(await update(true,[]),422);
  check(await update(true,["view"]),200);
+ assert.equal((await (await req("/api/staff",{cookie:admin})).json())[0].access_state,"approved");
  const employeeResponse=await login(credential(email));check(employeeResponse,200);
  const employee=cookieOf(employeeResponse);
  check(await req("/api/check?right=view",{cookie:employee}),200);
@@ -144,9 +146,11 @@ try{
  const renewed=cookieOf(await login(credential(email)));
  check(await req("/api/check?right=review",{cookie:renewed}),200);
  check(await update(false,["view","review"]),200);
+ assert.equal((await (await req("/api/staff",{cookie:admin})).json())[0].access_state,"revoked");
  check(await req("/api/me",{cookie:renewed}),401);
  check(await login(credential(email)),403);
  check(await update(true,["research"]),200);
+ assert.equal((await (await req("/api/staff",{cookie:admin})).json())[0].access_state,"approved");
  const research=cookieOf(await login(credential(email)));
  assert.equal(await (await req("/",{cookie:research})).text(),"fixture-dashboard");
  check(await req("/api/check?right=view",{cookie:research}),403);

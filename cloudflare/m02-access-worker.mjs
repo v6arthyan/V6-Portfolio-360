@@ -6,7 +6,7 @@ const RIGHTS = ["view","edit","upload","review","download","research","rate","de
 const COOKIE = "v6p360_session";
 const TTL = 30 * 60;
 
-const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V6 Portfolio 360 | Staff Access</title><style>[hidden]{display:none!important}body{font:15px system-ui,Segoe UI,sans-serif;background:#f5f7fb;color:#142e53;margin:0}header{background:#122d50;color:white;padding:24px 6vw;border-bottom:4px solid #f47f20}header b{font-size:24px}main{max-width:1050px;margin:32px auto;padding:0 18px}section{background:white;border:1px solid #dae1eb;border-radius:12px;padding:24px;margin-bottom:18px}h2{margin:0 0 16px;font-size:19px}p{line-height:1.6}.muted{color:#63758b}.orange{color:#bd580e}.tag{background:#e8eef5;padding:5px 10px;border-radius:18px;font-size:13px}button{padding:9px 15px;border:0;border-radius:7px;background:#122d50;color:#fff;cursor:pointer;margin:4px 6px 4px 0}button:hover{background:#234a78}button.danger{background:#9e3740}button:disabled{opacity:.5;cursor:not-allowed}label{display:inline-flex;gap:5px;align-items:center;margin:7px 14px 7px 0}input[type=checkbox]{accent-color:#e87521}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px;border-bottom:1px solid #e5e9f0;text-align:left}th{color:#65758b}.staff{border-top:1px solid #e8edf3;padding:15px 0}.staff:first-child{border-top:0}#status{font-weight:600;min-height:22px}.error{color:#a52632}.success{color:#146944}footer{text-align:center;color:#66748a;padding:22px 0;font-size:12px}</style></head><body><header><b>V6 Portfolio 360</b><div>Employee Access &amp; Permissions</div></header><main><section><h2>Secure Workspace Access</h2><div id="status">Checking sign-in…</div><div id="google-signin"></div><div id="account"></div><a id="dashboard-link" href="/" hidden style="display:inline-block;padding:9px 15px;border-radius:7px;background:#ea7725;color:white;text-decoration:none;margin:7px 6px 7px 0">Open Portfolio Dashboard</a><button id="logout" hidden>Sign out</button></section><section id="admin" hidden><h2>Super Admin — Employee Approval</h2><p class="muted">Only verified Google Workspace employees can request access. Grant permissions individually; deactivation terminates existing sessions.</p><div id="staff"></div></section><section id="audit-panel" hidden><h2>Activity Log</h2><div id="audit"></div></section><section id="employee" hidden><h2>Your Access</h2><div id="rights"></div><p class="muted">Upload and review statements in the portfolio dashboard according to your assigned permissions.</p></section></main><footer>V6 ARTHGYAN LLP · Internal access only</footer><script src="https://accounts.google.com/gsi/client" async defer></script><script src="/app.js" defer></script></body></html>';
+const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V6 Portfolio 360 | Staff Access</title><style>[hidden]{display:none!important}body{font:15px system-ui,Segoe UI,sans-serif;background:#f5f7fb;color:#142e53;margin:0}header{background:#122d50;color:white;padding:24px 6vw;border-bottom:4px solid #f47f20}header b{font-size:24px}main{max-width:1050px;margin:32px auto;padding:0 18px}section{background:white;border:1px solid #dae1eb;border-radius:12px;padding:24px;margin-bottom:18px}h2{margin:0 0 16px;font-size:19px}p{line-height:1.6}.muted{color:#63758b}.orange{color:#bd580e}.tag{background:#e8eef5;padding:5px 10px;border-radius:18px;font-size:13px}button{padding:9px 15px;border:0;border-radius:7px;background:#122d50;color:#fff;cursor:pointer;margin:4px 6px 4px 0}button:hover{background:#234a78}button.danger{background:#9e3740}button:disabled{opacity:.5;cursor:not-allowed}label{display:inline-flex;gap:5px;align-items:center;margin:7px 14px 7px 0}input[type=checkbox]{accent-color:#e87521}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px;border-bottom:1px solid #e5e9f0;text-align:left}th{color:#65758b}.staff{border-top:1px solid #e8edf3;padding:15px 0}.staff-group{margin-top:22px;border:1px solid #dbe3ed;border-radius:9px;padding:16px}.staff-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;font-size:16px}.staff-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.staff-name{overflow-wrap:anywhere}.permission-list{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}.permission-chip{font-size:12px;background:#eef3f8;border-radius:5px;padding:4px 8px;color:#142e53}.tag.approved{background:#e5f4ed;color:#146944}.tag.pending{background:#fff2d8;color:#8b5200}.tag.revoked{background:#fbe9eb;color:#9e3740}.editor{background:#f5f7fa;border:1px solid #dbe3ed;border-radius:8px;padding:14px;margin-top:12px}.editor h4{margin:0 0 8px}.secondary{background:white;color:#122d50;border:1px solid #122d50}.secondary:hover{background:#edf1f7}#staff-message{font-weight:600;min-height:0}.staff-actions{display:flex;flex-wrap:wrap;gap:5px}button.primary{background:#b84c00;color:#fff}button.primary:hover{background:#963e00}.staff:first-child{border-top:0}#status{font-weight:600;min-height:22px}.error{color:#a52632}.success{color:#146944}footer{text-align:center;color:#66748a;padding:22px 0;font-size:12px}</style></head><body><header><b>V6 Portfolio 360</b><div>Employee Access &amp; Permissions</div></header><main><section><h2>Secure Workspace Access</h2><div id="status">Checking sign-in…</div><div id="google-signin"></div><div id="account"></div><a id="dashboard-link" href="/" hidden style="display:inline-block;padding:9px 15px;border-radius:7px;background:#ea7725;color:white;text-decoration:none;margin:7px 6px 7px 0">Open Portfolio Dashboard</a><button id="logout" hidden>Sign out</button></section><section id="admin" hidden><h2>Super Admin — Employee Access Management</h2><p class="muted">Manage requests, current permissions and revoked access. Permission changes terminate existing employee sessions.</p><div id="staff-message" role="status" aria-live="polite"></div><div id="staff"></div></section><section id="audit-panel" hidden><h2>Activity Log</h2><div id="audit"></div></section><section id="employee" hidden><h2>Your Access</h2><div id="rights"></div><p class="muted">Upload and review statements in the portfolio dashboard according to your assigned permissions.</p></section></main><footer>V6 ARTHGYAN LLP · Internal access only</footer><script src="https://accounts.google.com/gsi/client" async defer></script><script src="/app.js" defer></script></body></html>';
 
 const CLIENT = String.raw`'use strict';
 const $ = id => document.getElementById(id);
@@ -44,27 +44,47 @@ async function loadMe(){
  if(me.role==='Admin'){$('admin').hidden=false;$('audit-panel').hidden=false;await Promise.all([loadStaff(),loadAudit()]);}
  else{$('employee').hidden=false;$('rights').textContent=me.permissions.length?me.permissions.join(' · '):'No permissions granted yet.';}
 }
+function staffMessage(text,cls=''){const el=$('staff-message');el.textContent=text;el.className=cls;}
+let staffBusy=false;
 async function loadStaff(){
  const data=await call('staff');const root=$('staff');root.replaceChildren();
- if(!data.length){root.textContent='No employee requests yet.';return;}
- for(const person of data){
-  const section=document.createElement('div');section.className='staff';
-  const name=document.createElement('strong');name.textContent=person.email;section.append(name);
-  const badge=document.createElement('span');badge.className='tag';badge.style.marginLeft='10px';badge.textContent=person.active?'Approved':person.updated_at && person.updated_at!==person.requested_at?'Inactive':'Awaiting approval';section.append(badge);
-  const group=document.createElement('div');
-  for(const right of RIGHTS){const label=document.createElement('label');const input=document.createElement('input');input.type='checkbox';input.value=right;input.checked=person.permissions.includes(right);label.append(input,document.createTextNode(right));group.append(label);}
-  section.append(group);
-  const save=document.createElement('button');save.textContent='Save & approve';save.addEventListener('click',async()=>{
-   try{const permissions=Array.from(group.querySelectorAll('input:checked')).map(x=>x.value);
-    await call('staff/'+encodeURIComponent(person.email),'PUT',{active:true,permissions});status('Employee approval and permissions saved.','success');await Promise.all([loadStaff(),loadAudit()]);}
-   catch(e){status(e.message,'error');}
-  });
-  const deactivate=document.createElement('button');deactivate.className='danger';deactivate.textContent='Deactivate';
-  deactivate.addEventListener('click',async()=>{if(!confirm('Deactivate '+person.email+' and terminate their sessions?'))return;
-   try{await call('staff/'+encodeURIComponent(person.email),'PUT',{active:false,permissions:person.permissions});status('Employee deactivated.','success');await Promise.all([loadStaff(),loadAudit()]);}
-   catch(e){status(e.message,'error');}
-  });
-  section.append(save,deactivate);root.append(section);
+ const groups=[['pending','Pending requests','Awaiting approval','No pending requests.'],['approved','Access granted','Approved','No employees have been granted access.'],['revoked','Access revoked','Revoked','No revoked employees.']];
+ const button=(text,cls='')=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.className=cls;return b;};
+ const labels={view:'View',edit:'Edit',upload:'Upload',review:'Review',download:'Download',research:'Research',rate:'Rate',delete:'Delete'};
+ for(const [key,title,badgeText,empty] of groups){
+  const block=document.createElement('div');block.className='staff-group';const heading=document.createElement('h3');heading.className='staff-heading';const matching=data.filter(p=>p.access_state===key);heading.textContent=title;
+  const count=document.createElement('span');count.className='tag '+key;count.textContent=String(matching.length);heading.append(count);block.append(heading);
+  if(!matching.length){const p=document.createElement('p');p.className='muted';p.textContent=empty;block.append(p);}
+  for(const person of matching){
+   const section=document.createElement('div');section.className='staff';
+   const row=document.createElement('div');row.className='staff-row';
+   const identity=document.createElement('div');identity.className='staff-name';const name=document.createElement('strong');name.textContent=person.email;identity.append(name);
+   const badge=document.createElement('span');badge.className='tag '+key;badge.style.marginLeft='8px';badge.textContent=badgeText;identity.append(badge);
+   if(key==='approved'){const list=document.createElement('div');list.className='permission-list';for(const right of person.permissions){const chip=document.createElement('span');chip.className='permission-chip';chip.textContent=labels[right]||right;list.append(chip);}if(!person.permissions.length)list.textContent='No workspace permissions assigned';identity.append(list);}
+   row.append(identity);const actions=document.createElement('div');actions.className='staff-actions';row.append(actions);section.append(row);
+   const editor=document.createElement('div');editor.className='editor';editor.hidden=true;section.append(editor);
+   const edit=button(key==='approved'?'Edit Access':key==='revoked'?'Restore Access':'Grant Access',key==='approved'?'secondary':'primary');actions.append(edit);
+   const update=async(active,permissions)=>{
+    if(staffBusy)return;staffBusy=true;root.querySelectorAll('button,input').forEach(el=>el.disabled=true);staffMessage('');
+    try{await call('staff/'+encodeURIComponent(person.email),'PUT',{active,permissions});await Promise.all([loadStaff(),loadAudit()]);staffMessage(active?(key==='approved'?'Access updated. Employee must sign in again.': 'Access granted. Employee can now sign in.'):'Access revoked. Existing sessions terminated.','success');}
+    catch(e){staffMessage(e.message,'error');}
+    finally{staffBusy=false;root.querySelectorAll('button,input').forEach(el=>el.disabled=false);}
+   };
+   edit.addEventListener('click',()=>{
+    if(staffBusy)return;
+    root.querySelectorAll('.editor').forEach(el=>{el.hidden=true;el.replaceChildren();});
+    editor.hidden=false;const title=document.createElement('h4');title.textContent=key==='approved'?'Edit permissions':key==='revoked'?'Choose permissions to restore':'Choose permissions to grant';editor.append(title);
+    const group=document.createElement('div');
+    for(const right of RIGHTS){const label=document.createElement('label');const input=document.createElement('input');input.type='checkbox';input.value=right;input.checked=key!=='pending'&&person.permissions.includes(right);label.append(input,document.createTextNode(labels[right]));group.append(label);}
+    editor.append(group);const note=document.createElement('p');note.className='muted';note.textContent='View is required for portfolio actions; Research is required for Rate. Saving permissions signs the employee out of existing sessions.';editor.append(note);
+    const save=button(key==='approved'?'Save Changes':key==='revoked'?'Restore Access':'Approve & Grant Access','primary');
+    save.addEventListener('click',()=>{const permissions=Array.from(group.querySelectorAll('input:checked')).map(x=>x.value);if(!permissions.includes('view')&&!permissions.includes('research')){staffMessage('Select at least View or Research to grant workspace access.','error');return;}void update(true,permissions);});
+    const cancel=button('Cancel','secondary');cancel.addEventListener('click',()=>{editor.hidden=true;editor.replaceChildren();staffMessage('');});editor.append(save,cancel);group.querySelector('input')?.focus();
+   });
+   if(key==='approved'){const revoke=button('Revoke Access','danger');revoke.addEventListener('click',()=>{if(!staffBusy&&confirm('Revoke access for '+person.email+'? All existing sessions will be terminated.'))void update(false,person.permissions);});actions.append(revoke);}
+   block.append(section);
+  }
+  root.append(block);
  }
 }
 async function loadAudit(){
@@ -219,7 +239,7 @@ export default {
    if(path==="/api/portfolio")return await portfolio(request,env,user,sessionHeaders);
    if(user.role!=="Admin"){await audit(env.DB,user.email,"permission.denied","staff administration");return problem(403,"Super Admin only");}
    if(path==="/api/staff"&&method==="GET"){
-    const r=await env.DB.prepare("SELECT email,active,permissions,requested_at,updated_at FROM staff WHERE email<>? ORDER BY active ASC,requested_at DESC").bind(env.ADMIN_EMAIL.toLowerCase()).all();
+    const r=await env.DB.prepare("SELECT email,active,permissions,requested_at,updated_at,CASE WHEN active=1 THEN 'approved' WHEN EXISTS (SELECT 1 FROM audit WHERE target=staff.email AND action='staff.deactivate') OR updated_at<>requested_at THEN 'revoked' ELSE 'pending' END AS access_state FROM staff WHERE email<>? ORDER BY email ASC").bind(env.ADMIN_EMAIL.toLowerCase()).all();
     return json(r.results.map(s=>({...s,active:!!s.active,permissions:JSON.parse(s.permissions||"[]")})),200,sessionHeaders);
    }
    if(path==="/api/audit"&&method==="GET"){
@@ -231,7 +251,7 @@ export default {
     if(email===env.ADMIN_EMAIL.toLowerCase()||!email.endsWith("@"+env.WORKSPACE_DOMAIN)||
        !/^[a-z0-9._+-]+@[a-z0-9.-]+$/.test(email))return problem(400,"Invalid employee");
     let body;try{body=await request.json()}catch{return problem(400,"Invalid input")}
-    if(typeof body?.active!=="boolean"||!validPermissions(body.permissions))return problem(422,"Invalid permission combination");
+    if(typeof body?.active!=="boolean"||!validPermissions(body.permissions)||(body.active&&!body.permissions.some(p=>p==="view"||p==="research")))return problem(422,"Invalid permission combination");
     const exists=await env.DB.prepare("SELECT email,active,permissions FROM staff WHERE email=?").bind(email).first();
     if(!exists)return problem(404,"Employee must request access with verified Google sign-in first");
     await env.DB.batch([

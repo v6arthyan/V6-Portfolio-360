@@ -18,7 +18,7 @@ for kind in ("MF","SIF"):
             raise ValueError("Incomplete feed")
         latest = {}
         for r in data:
-            if r[5] == "Direct" or re.search(r"\bdirect\b", r[4], re.I):
+            if r[5] != "Regular" or re.search(r"\bdirect\b", r[4], re.I):
                 continue
             if r[0] not in latest or r[1]>latest[r[0]][1]:
                 latest[r[0]]=r
