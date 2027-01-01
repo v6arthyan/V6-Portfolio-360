@@ -4,7 +4,7 @@ const RIGHTS = ["view","edit","upload","review","download","research","rate","de
 const COOKIE = "v6p360_session";
 const TTL = 30 * 60;
 
-const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V6 Portfolio 360 | Staff Access</title><style>body{font:15px system-ui,Segoe UI,sans-serif;background:#f5f7fb;color:#142e53;margin:0}header{background:#122d50;color:white;padding:24px 6vw;border-bottom:4px solid #f47f20}header b{font-size:24px}main{max-width:1050px;margin:32px auto;padding:0 18px}section{background:white;border:1px solid #dae1eb;border-radius:12px;padding:24px;margin-bottom:18px}h2{margin:0 0 16px;font-size:19px}p{line-height:1.6}.muted{color:#63758b}.orange{color:#bd580e}.tag{background:#e8eef5;padding:5px 10px;border-radius:18px;font-size:13px}button{padding:9px 15px;border:0;border-radius:7px;background:#122d50;color:#fff;cursor:pointer;margin:4px 6px 4px 0}button:hover{background:#234a78}button.danger{background:#9e3740}button:disabled{opacity:.5;cursor:not-allowed}label{display:inline-flex;gap:5px;align-items:center;margin:7px 14px 7px 0}input[type=checkbox]{accent-color:#e87521}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px;border-bottom:1px solid #e5e9f0;text-align:left}th{color:#65758b}.staff{border-top:1px solid #e8edf3;padding:15px 0}.staff:first-child{border-top:0}#status{font-weight:600;min-height:22px}.error{color:#a52632}.success{color:#146944}footer{text-align:center;color:#66748a;padding:22px 0;font-size:12px}</style></head><body><header><b>V6 Portfolio 360</b><div>Employee Access &amp; Permissions</div></header><main><section><h2>Secure Workspace Access</h2><div id="status">Checking configuration...</div><div id="google-signin"></div><div id="account"></div><a id="dashboard-link" href="/" hidden style="display:inline-block;padding:9px 15px;border-radius:7px;background:#ea7725;color:white;text-decoration:none;margin:7px 6px 7px 0">Open Portfolio Dashboard</a><button id="logout" hidden>Sign out</button></section><section id="admin" hidden><h2>Super Admin — Employee Approval</h2><p class="muted">Only verified Google Workspace employees can request access. Grant permissions individually; deactivation terminates existing sessions.</p><div id="staff"></div></section><section id="audit-panel" hidden><h2>Activity Log</h2><div id="audit"></div></section><section id="employee" hidden><h2>Your Access</h2><div id="rights"></div><p class="muted">Portfolio processing is separate and remains disabled until the private portfolio service is deployed.</p></section></main><footer>V6 ARTHGYAN LLP · Internal access only · No real portfolio data stored in this service</footer><script src="https://accounts.google.com/gsi/client" async defer></script><script src="/app.js" defer></script></body></html>';
+const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V6 Portfolio 360 | Staff Access</title><style>[hidden]{display:none!important}body{font:15px system-ui,Segoe UI,sans-serif;background:#f5f7fb;color:#142e53;margin:0}header{background:#122d50;color:white;padding:24px 6vw;border-bottom:4px solid #f47f20}header b{font-size:24px}main{max-width:1050px;margin:32px auto;padding:0 18px}section{background:white;border:1px solid #dae1eb;border-radius:12px;padding:24px;margin-bottom:18px}h2{margin:0 0 16px;font-size:19px}p{line-height:1.6}.muted{color:#63758b}.orange{color:#bd580e}.tag{background:#e8eef5;padding:5px 10px;border-radius:18px;font-size:13px}button{padding:9px 15px;border:0;border-radius:7px;background:#122d50;color:#fff;cursor:pointer;margin:4px 6px 4px 0}button:hover{background:#234a78}button.danger{background:#9e3740}button:disabled{opacity:.5;cursor:not-allowed}label{display:inline-flex;gap:5px;align-items:center;margin:7px 14px 7px 0}input[type=checkbox]{accent-color:#e87521}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px;border-bottom:1px solid #e5e9f0;text-align:left}th{color:#65758b}.staff{border-top:1px solid #e8edf3;padding:15px 0}.staff:first-child{border-top:0}#status{font-weight:600;min-height:22px}.error{color:#a52632}.success{color:#146944}footer{text-align:center;color:#66748a;padding:22px 0;font-size:12px}</style></head><body><header><b>V6 Portfolio 360</b><div>Employee Access &amp; Permissions</div></header><main><section><h2>Secure Workspace Access</h2><div id="status">Checking sign-in…</div><div id="google-signin"></div><div id="account"></div><a id="dashboard-link" href="/" hidden style="display:inline-block;padding:9px 15px;border-radius:7px;background:#ea7725;color:white;text-decoration:none;margin:7px 6px 7px 0">Open Portfolio Dashboard</a><button id="logout" hidden>Sign out</button></section><section id="admin" hidden><h2>Super Admin — Employee Approval</h2><p class="muted">Only verified Google Workspace employees can request access. Grant permissions individually; deactivation terminates existing sessions.</p><div id="staff"></div></section><section id="audit-panel" hidden><h2>Activity Log</h2><div id="audit"></div></section><section id="employee" hidden><h2>Your Access</h2><div id="rights"></div><p class="muted">Portfolio processing is separate and remains disabled until the private portfolio service is deployed.</p></section></main><footer>V6 ARTHGYAN LLP · Internal access only · No real portfolio data stored in this service</footer><script src="https://accounts.google.com/gsi/client" async defer></script><script src="/app.js" defer></script></body></html>';
 
 const CLIENT = String.raw`'use strict';
 const $ = id => document.getElementById(id);
@@ -26,17 +26,17 @@ async function start(){
  async function installGoogle(){
   if(!window.google?.accounts?.id){setTimeout(installGoogle,150);return;}
   window.google.accounts.id.initialize({client_id:config.clientId,callback:async r=>{
-   try{status('Verifying your Workspace identity...');await call('login','POST',{credential:r.credential});await loadMe();if(current?.permissions.includes("view"))location.assign("/");}
+   try{status('Verifying your Workspace identity...');await call('login','POST',{credential:r.credential});await loadMe();if(current?.permissions.some(p=>p==="view"||p==="research"))location.assign("/");}
    catch(e){status(e.message,'error');}
   }});
   window.google.accounts.id.renderButton($('google-signin'),{theme:'outline',size:'large',text:'signin_with',width:260});
  }
  await installGoogle();
- try{await loadMe();}catch(e){if(e.message!=='Sign-in required')status(e.message,'error');}
+ try{await loadMe();}catch(e){if(e.message==='Sign-in required')status('Sign in using your V6 Google Workspace account.');else status(e.message,'error');}
 }
 async function loadMe(){
  const me=await call('me');current=me;
- $('google-signin').hidden=true;$('logout').hidden=false;$('dashboard-link').hidden=!me.permissions.includes('view');
+ $('google-signin').hidden=true;$('logout').hidden=false;$('dashboard-link').hidden=!me.permissions.some(p=>p==='view'||p==='research');
  $('account').textContent=me.email+' · '+(me.role==='Admin'?'Super Admin':'Employee');
  status('Authenticated session · 30-minute inactivity expiry','success');
  if(me.role==='Admin'){$('admin').hidden=false;$('audit-panel').hidden=false;await Promise.all([loadStaff(),loadAudit()]);}
@@ -48,7 +48,7 @@ async function loadStaff(){
  for(const person of data){
   const section=document.createElement('div');section.className='staff';
   const name=document.createElement('strong');name.textContent=person.email;section.append(name);
-  const badge=document.createElement('span');badge.className='tag';badge.style.marginLeft='10px';badge.textContent=person.active?'Approved':'Pending / Inactive';section.append(badge);
+  const badge=document.createElement('span');badge.className='tag';badge.style.marginLeft='10px';badge.textContent=person.active?'Approved':person.updated_at && person.updated_at!==person.requested_at?'Inactive':'Awaiting approval';section.append(badge);
   const group=document.createElement('div');
   for(const right of RIGHTS){const label=document.createElement('label');const input=document.createElement('input');input.type='checkbox';input.value=right;input.checked=person.permissions.includes(right);label.append(input,document.createTextNode(right));group.append(label);}
   section.append(group);
@@ -76,7 +76,7 @@ $('logout').addEventListener('click',async()=>{try{await call('logout','POST',{}
 setInterval(async()=>{
  if(!current)return;
  if(Date.now()-lastAction>=1800000){try{await call('logout','POST',{});}catch{}location.reload();return;}
- if(Date.now()-lastAction<90000){try{await call('heartbeat','POST',{});}catch{location.reload();}}
+ try{if(Date.now()-lastAction<90000)await call('heartbeat','POST',{});else await call('me');}catch{location.reload();}
 },60000);
 start().catch(e=>status(e.message,'error'));`;
 
@@ -109,7 +109,7 @@ async function verifyGoogle(credential,clientId,domain){
  return {email:payload.email.toLowerCase(),expiry:payload.exp};
 }
 async function audit(db,actor,action,target){await db.prepare("INSERT INTO audit(actor,action,target) VALUES(?,?,?)").bind(actor,action,target).run()}
-async function auth(request,env){
+async function auth(request,env,{touch=false}={}){
  const token=parseCookie(request.headers.get("Cookie"));
  if(!token)return null;
  const hash=await sha256(token),now=Math.floor(Date.now()/1000);
@@ -127,7 +127,7 @@ async function auth(request,env){
    if(!staff||!staff.active)return null;
    perms=JSON.parse(staff.permissions||"[]");
  }
- await env.DB.prepare("UPDATE sessions SET touched=? WHERE key_hash=?").bind(now,hash).run();
+ if(touch)await env.DB.prepare("UPDATE sessions SET touched=? WHERE key_hash=?").bind(now,hash).run();
  return {email,role:admin?"Admin":"Employee",permissions:perms,token};
 }
 function validPermissions(perms){
@@ -137,7 +137,7 @@ function validPermissions(perms){
 }
 function portal(){return new Response(PAGE,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'","X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff"}});}
 async function serveDashboard(request,env,who){
- if(!who.permissions.includes("view"))return portal();
+ if(!who.permissions.some(p=>p==="view"||p==="research"))return portal();
  if(!env.DEMO?.fetch)return problem(503,"Sample dashboard service is not configured");
  const source = new URL(request.url);
  source.pathname = source.pathname.replace(/^\/dashboard(?=\/|$)/,"") || "/";
@@ -181,11 +181,12 @@ export default {
     let claims;
     try{claims=await verifyGoogle(credential,env.GOOGLE_CLIENT_ID,env.WORKSPACE_DOMAIN)}catch{return problem(401,"Google Workspace identity verification failed")}
     const now=Math.floor(Date.now()/1000);
-    await env.DB.prepare("INSERT OR IGNORE INTO staff(email,active,permissions) VALUES(?,0,'[]')").bind(claims.email).run();
     const isAdmin=claims.email===env.ADMIN_EMAIL.toLowerCase();
+    if(!isAdmin)await env.DB.prepare("INSERT OR IGNORE INTO staff(email,active,permissions) VALUES(?,0,'[]')").bind(claims.email).run();
     const staff=isAdmin?{active:1}:await env.DB.prepare("SELECT active FROM staff WHERE email=?").bind(claims.email).first();
     if(!staff?.active){await audit(env.DB,claims.email,"login.pending","approval");return problem(403,"Super Admin approval required. Ask the administrator to approve your Workspace account.");
     }
+    await env.DB.prepare("DELETE FROM used_tokens WHERE expires<=?").bind(now).run();
     const hash=await sha256(credential);
     const used=await env.DB.prepare("INSERT OR IGNORE INTO used_tokens(token_hash,expires) VALUES(?,?)").bind(hash,claims.expiry).run();
     if(used.meta?.changes!==1)return problem(401,"Google credential already used; sign in again");
@@ -194,9 +195,10 @@ export default {
     await audit(env.DB,claims.email,"login.success","self");
     return json({ok:true},200,{"Set-Cookie":setCookie(token)});
    }
-   const user=await auth(request,env);
+   const touch=method!=="GET"&&path!=="/api/logout";
+   const user=await auth(request,env,{touch});
    if(!user)return problem(401,"Sign-in required");
-   const sessionHeaders={"Set-Cookie":setCookie(user.token)};
+   const sessionHeaders=touch?{"Set-Cookie":setCookie(user.token)}:{};
    if(path==="/api/me"&&method==="GET")return json({email:user.email,role:user.role,permissions:user.permissions},200,sessionHeaders);
    if(path==="/api/heartbeat"&&method==="POST")return json({ok:true},200,sessionHeaders);
    if(path==="/api/logout"&&method==="POST"){
@@ -207,10 +209,10 @@ export default {
    if(path==="/api/check"&&method==="GET"){
     const right=u.searchParams.get("right");
     if(!RIGHTS.includes(right))return problem(400,"Unknown permission");
-    if(!user.permissions.includes(right))return problem(403,"Permission denied");
+    if(!user.permissions.includes(right)){await audit(env.DB,user.email,"permission.denied",right);return problem(403,"Permission denied");}
     return json({allowed:true},200,sessionHeaders);
    }
-   if(user.role!=="Admin")return problem(403,"Super Admin only");
+   if(user.role!=="Admin"){await audit(env.DB,user.email,"permission.denied","staff administration");return problem(403,"Super Admin only");}
    if(path==="/api/staff"&&method==="GET"){
     const r=await env.DB.prepare("SELECT email,active,permissions,requested_at,updated_at FROM staff WHERE email<>? ORDER BY active ASC,requested_at DESC").bind(env.ADMIN_EMAIL.toLowerCase()).all();
     return json(r.results.map(s=>({...s,active:!!s.active,permissions:JSON.parse(s.permissions||"[]")})),200,sessionHeaders);
@@ -227,9 +229,11 @@ export default {
     if(typeof body?.active!=="boolean"||!validPermissions(body.permissions))return problem(422,"Invalid permission combination");
     const exists=await env.DB.prepare("SELECT email,active,permissions FROM staff WHERE email=?").bind(email).first();
     if(!exists)return problem(404,"Employee must request access with verified Google sign-in first");
-    await env.DB.prepare("UPDATE staff SET active=?,permissions=?,updated_at=CURRENT_TIMESTAMP WHERE email=?").bind(body.active?1:0,JSON.stringify(body.permissions),email).run();
-    await env.DB.prepare("DELETE FROM sessions WHERE email=?").bind(email).run();
-    await audit(env.DB,user.email,body.active?"staff.approve_or_update":"staff.deactivate",email);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE staff SET active=?,permissions=?,updated_at=CURRENT_TIMESTAMP WHERE email=?").bind(body.active?1:0,JSON.stringify(body.permissions),email),
+      env.DB.prepare("DELETE FROM sessions WHERE email=?").bind(email),
+      env.DB.prepare("INSERT INTO audit(actor,action,target) VALUES(?,?,?)").bind(user.email,body.active?"staff.approve_or_update ["+body.permissions.join(", ")+"]":"staff.deactivate",email)
+    ]);
     return json({email,active:body.active,permissions:body.permissions},200,sessionHeaders);
    }
    return problem(404,"Not found");
