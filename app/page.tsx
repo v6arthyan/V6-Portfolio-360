@@ -49,6 +49,19 @@ export default function Workspace() {
 }
 function SampleWorkspace() {
   const accessPortal = process.env.NEXT_PUBLIC_V6_ACCESS_PORTAL;
+  const [staffProfile, setStaffProfile] = useState<{ email: string; role: "Admin" | "Employee"; permissions: string[] } | null>(null);
+  useEffect(() => {
+    if (!accessPortal || window.location.origin !== new URL(accessPortal).origin) return;
+    let live = true;
+    fetch("/api/me", { credentials: "same-origin", cache: "no-store" })
+      .then(response => {
+        if (!response.ok) throw new Error("Sign-in required");
+        return response.json();
+      })
+      .then(profile => { if (live) setStaffProfile(profile); })
+      .catch(() => { if (live) window.location.replace("/login"); });
+    return () => { live = false; };
+  }, [accessPortal]);
   useEffect(() => {
     if (!accessPortal || window.location.origin !== new URL(accessPortal).origin) return;
     let lastActivity = Date.now();
@@ -93,7 +106,8 @@ function SampleWorkspace() {
     [query, search] = useState(""),
     [id, pick] = useState(0);
   const [prefs,setPrefs]=useLocalStorage<Preferences>({key:"v6-m01-preferences",defaultValue:defaultPreferences});
-  const manager = true;
+  const manager = !staffProfile || staffProfile.role === "Admin";
+  const canPreview = (right: string) => manager || staffProfile.permissions.includes(right);
   const reviews=records.map(c=>{const old=savedReviews[c.id]??{...initial[0],date:c.date,parts:prefs.defaults.report_sections,workspace:freshWorkspace(prefs.defaults)}; return {...old,workspace:old.workspace??{...freshWorkspace(prefs.defaults),report_sections:old.parts}}});
   const step=Math.max(0,stepStages.indexOf(reviews[id]?.workspace.stage??"Overview"));
   const [editing,setEditing]=useState<number|null>(null),[name,setName]=useState("");
@@ -122,11 +136,10 @@ function SampleWorkspace() {
   const nav = [
     "Dashboard",
     "Clients",
-    "Upload statements",
-    "Downloads",
-    "Follow-ups",
-    "Market data",
-    ...(manager ? ["Research"] : []),
+    ...(canPreview("upload") ? ["Upload statements"] : []),
+    ...(canPreview("download") ? ["Downloads"] : []),
+    ...(canPreview("review") ? ["Follow-ups"] : []),
+    ...(canPreview("research") ? ["Market data", "Research"] : []),
     "Access",
   ];
   const go = (v: string) => {
@@ -225,9 +238,12 @@ function SampleWorkspace() {
               ))}
             </Group>
             {accessPortal ? (
-              <Button component="a" href={accessPortal} color="orange.5" variant="light" size="sm">
-                Staff access &amp; sign out
-              </Button>
+              <>
+                {staffProfile && <Text size="xs" c="white">{staffProfile.role === "Admin" ? "Super Admin" : "Employee"} · {staffProfile.email}</Text>}
+                <Button component="a" href={accessPortal} color="orange.5" variant="light" size="sm">
+                  Staff access &amp; sign out
+                </Button>
+              </>
             ) : <Text>Sample admin view</Text>}
 
           </Group>
@@ -251,7 +267,7 @@ function SampleWorkspace() {
             </Box>
             <Group>
 
-              {view !== "Review" && (
+              {view !== "Review" && canPreview("review") && (
                 <Button
                   color="orange.7"
                   leftSection={<Plus size={18} />}
@@ -264,7 +280,7 @@ function SampleWorkspace() {
             </Group>
           </Group>
           {(view==="Dashboard"||view==="Clients")&&<Paper withBorder p="md"><Group>
-            <Button color="orange.7" leftSection={<Plus size={18}/>} onClick={()=>editClient()}>Add client</Button>
+            {canPreview("edit") && <Button color="orange.7" leftSection={<Plus size={18}/>} onClick={()=>editClient()}>Add client</Button>}
             <Button variant="light" leftSection={<Users size={18}/>} onClick={()=>go("Clients")}>Manage clients</Button>
             <Button variant="light" leftSection={<Upload size={18}/>} disabled={!list.length} onClick={()=>{pick(list[0].id);setFile(null);setMessage("");go("Upload statements")}}>Upload statement</Button>
             <Button variant="light" leftSection={<Download size={18}/>} onClick={()=>go("Downloads")}>Download reports</Button>
