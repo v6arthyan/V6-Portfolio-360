@@ -441,16 +441,26 @@ function SampleWorkspace() {
             </Paper>
           )}
           {view === "Access" && (
-            <Paper p="lg">
-              <Text>Sample staff access · Employee sign-in is not connected</Text>
-              <GridTable
-                head={["Employee", "Role", "Scope"]}
-                body={[
-                  ["Sample employee", "Employee", "Individual permissions"],
-
-                  ["Demo Admin", "Super Admin", "System settings"],
-                ]}
-              />
+            <Paper p="lg" withBorder>
+              {accessPortal ? (
+                <Stack gap="sm">
+                  <Title order={3}>Employee access</Title>
+                  <Text size="sm">Google Workspace accounts, approvals, permissions, session controls and audit logs are managed in the secure access portal.</Text>
+                  <Text size="xs" c="dimmed">This dashboard contains fictional portfolio data. The live portfolio backend is not connected.</Text>
+                  <Group><Button component="a" href={accessPortal} color="orange.7">Open staff administration</Button></Group>
+                </Stack>
+              ) : (
+                <Stack gap="sm">
+                  <Text>Training-only permissions example. Google sign-in is not connected to this public demo.</Text>
+                  <GridTable
+                    head={["Employee", "Role", "Scope"]}
+                    body={[
+                      ["Sample employee", "Employee", "Individual permissions"],
+                      ["Demo Admin", "Sample admin", "No production privileges"],
+                    ]}
+                  />
+                </Stack>
+              )}
             </Paper>
           )}
           <Text ta="center" size="xs" c="dimmed">
