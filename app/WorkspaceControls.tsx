@@ -7,7 +7,7 @@ export function WorkspaceNav({state,change,readOnly=false,saving=false}:{state:W
  const visited=steps.filter(s=>state.visited.includes(s)).length;
  const active=steps.indexOf(state.stage);
  return <Paper withBorder p="md"><Stack gap="sm">
-   <Group justify="space-between"><Title order={4}>Review workflow</Title><Group><Text size="sm" c="dimmed">{visited}/{steps.length} sections visited</Text><Badge variant="light" color={saving?"orange":"teal"}>{readOnly?"Finalised":saving?"Saving…":"Draft saved"}</Badge></Group></Group>
+   <Group justify="space-between"><Title order={4}>Review workflow</Title><Group><Text size="sm" c="dimmed">{visited}/{steps.length} sections visited</Text><Badge variant="light" color={saving?"orange":"teal"}>{readOnly?"Read only":saving?"Saving…":"Draft saved"}</Badge></Group></Group>
    <Progress value={100*visited/steps.length} color="orange"/>
    <Group gap="xs">{steps.map(s=><Button key={s} size="compact-sm" variant={s===state.stage?"filled":"light"} color={s===state.stage?"orange.7":"indigo"} onClick={()=>change(visit(state,s))}>{s}</Button>)}</Group>
    <Group justify="space-between"><Button variant="subtle" disabled={active<=0} onClick={()=>change(visit(state,steps[active-1]))}>← Previous</Button><Button variant="light" disabled={active<0||active>=steps.length-1} onClick={()=>change(visit(state,steps[active+1]))}>Next →</Button></Group>
