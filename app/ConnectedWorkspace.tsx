@@ -4,6 +4,7 @@ import {Alert,Avatar,Badge,Box,Button,Container,FileInput,Group,Modal,NativeSele
 import {Plus,Search,Upload,Download,Users,Wallet,CheckCircle,CalendarDays,RefreshCw} from "lucide-react";
 import ReviewPanel,{Breakdown,GridTable} from "./ReviewPanel";
 import SchemeMaster from "./SchemeMaster";
+import MintWorkspace from "./MintWorkspace";
 import {clients,funds,schemes,asOf,money,type Review} from "./model";
 import {defaultPreferences,visit,type Preferences,type Stage} from "./workspace";
 import {downloadCsv,downloadFile} from "./download";
@@ -12,7 +13,7 @@ type Profile={email:string;role:"Admin"|"Employee";permissions:string[]};
 type Row={id:number;fixture:number;label:string;review:Review;priorReviews:number};
 type State={revision:number;clients:Row[];ratings:string[];prefs:Preferences|null;pilot:boolean};
 const stages:Stage[]=["Statement","Overview","Holdings","Valuation & SIP","Rebalance model","Report","Performance & risk","Overlap & exposure","Health score","Analysis selection","Alternatives","Follow-up"];
-const names:Record<string,string>={"Dashboard":"view","Clients":"view","Upload statements":"upload","Downloads":"download","Follow-ups":"review","Research":"research","Market data":"research","Review":"view"};
+const names:Record<string,string>={"Portfolio":"view","Dashboard":"view","Clients":"view","Upload statements":"upload","Downloads":"download","Follow-ups":"review","Research":"research","Market data":"research","Review":"view"};
 const toClient=(row:Row)=>({...clients[row.fixture],id:row.id,name:row.label,date:row.review.date});
 async function api(path:string,body?:Record<string,unknown>){
  const res=await fetch("/api/"+path,{method:body?"POST":"GET",headers:{"X-V6-Request":"1",...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,credentials:"same-origin",cache:"no-store"});
@@ -20,7 +21,7 @@ async function api(path:string,body?:Record<string,unknown>){
  const payload=await res.json().catch(()=>({}));if(!res.ok)throw Error(payload.detail||"Request failed");return payload;
 }
 export default function ConnectedWorkspace(){
- const [profile,setProfile]=useState<Profile|null>(null),[state,setState]=useState<State|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[view,setView]=useState("Dashboard"),[query,setQuery]=useState(""),[selected,setSelected]=useState<number|null>(null),[stage,setStage]=useState<Stage>("Overview");
+ const [profile,setProfile]=useState<Profile|null>(null),[state,setState]=useState<State|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[view,setView]=useState("Portfolio"),[query,setQuery]=useState(""),[selected,setSelected]=useState<number|null>(null),[stage,setStage]=useState<Stage>("Overview");
  const [draft,setDraft]=useState<Review|null>(null),[dirty,setDirty]=useState(false),[edit,setEdit]=useState<Row|null>(null),[label,setLabel]=useState(""),[file,setFile]=useState<File|null>(null),[format,setFormat]=useState<"xlsx"|"pdf">("xlsx");
  const lock=useRef(false);
  const can=(r:string)=>profile?.permissions.includes(r)===true;
@@ -48,9 +49,10 @@ export default function ConnectedWorkspace(){
  }
  async function upload(){if(!row||!file)return;const expected=Uint8Array.from(atob(sampleFiles[format]),c=>c.charCodeAt(0));if(file.size!==expected.length)throw Error("Only the supplied fictional training statement is accepted.");const bytes=new Uint8Array(await file.arrayBuffer());if(!bytes.every((b,i)=>b===expected[i]))throw Error("Only the supplied fictional training statement is accepted.");const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");await action({action:"upload",id:row.id,format,hash});setFile(null);setDraft(null);setDirty(false);setStage("Statement");setView("Review")}
  const list=state?.clients??[],filtered=list.filter(c=>c.label.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>a.review.date.localeCompare(b.review.date)),complete=list.filter(c=>c.review.status==="Final"),today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"}),due=list.filter(c=>c.review.status!=="Final"&&c.review.date<=today);
- const nav=["Dashboard","Clients","Upload statements","Downloads","Follow-ups","Market data","Research","Access"].filter(allowed);
+ const nav=["Portfolio","Dashboard","Clients","Upload statements","Downloads","Follow-ups","Market data","Research","Access"].filter(allowed);
  const queue=<Paper p="lg" withBorder><Stack><Group justify="space-between"><Title order={3}>{view==="Clients"?"Client list":"Review queue"}</Title><TextInput placeholder="Find client" leftSection={<Search size={16}/>} value={query} onChange={e=>setQuery(e.currentTarget.value)}/></Group><GridTable head={["Fictional investor","Statement value","Review date","Status","Actions"]} body={filtered.map(c=>[<UnstyledButton key="name" c="#245b98" fw={600} onClick={()=>open(c)} style={{textDecoration:"underline"}}>{c.label}</UnstyledButton>,money(toClient(c).value),c.review.date,<Badge key="status" variant="light" color={c.review.status==="Final"?"teal":"blue"}>{c.review.status}</Badge>,<Group key="actions" gap="xs" wrap="nowrap"><Button size="xs" variant="light" onClick={()=>open(c)}>Open →</Button>{view==="Clients"&&can("edit")&&<Button size="xs" variant="light" onClick={()=>editLabel(c)}>Edit</Button>}{view==="Clients"&&can("delete")&&<Button size="xs" color="red" variant="light" onClick={()=>{if(confirm("Archive "+c.label+"?"))void run(async()=>{await action({action:"archive",id:c.id});if(selected===c.id)setSelected(null)})}}>Archive</Button>}</Group>])}/>{!filtered.length&&<Text c="dimmed">No matching clients.</Text>}</Stack></Paper>;
  if(!profile||!state)return <Container py="xl"><Title order={2}>V6 Portfolio 360</Title>{error?<Alert color="red" mt="md">{error}<Button ml="md" variant="light" onClick={()=>void run(refresh)}>Retry</Button></Alert>:<Text mt="md">Connecting to your workspace…</Text>}<Button component="a" href="/admin" mt="md" variant="light">Account access</Button></Container>;
+ if(view==="Portfolio"&&can("view"))return <MintWorkspace profile={profile} openTraining={()=>setView(can("research")?"Research":"Dashboard")}/>;
  return <Box bg="#f3f6fa" mih="100vh" pb="xl"><style>{"@media print{body:has(#report) *{visibility:hidden}#report,#report *{visibility:visible!important}#report{position:absolute;inset:0;background:white}#report table{font-size:11px}}"}</style>
  <Box bg="#102946" c="white" py="md"><Container size="xl"><Group justify="space-between"><Group gap="xs"><Avatar color="orange" variant="filled" radius="md">V6</Avatar><Text size="xl" fw={750}>Portfolio <Text span inherit c="orange.4">360</Text></Text></Group><Group gap={4}>{nav.map(n=><Button key={n} c="white" color="white" variant={view===n?"light":"subtle"} size="sm" onClick={()=>go(n)}>{n}</Button>)}</Group><Group gap="xs"><Text size="xs" c="white">{profile.role==="Admin"?"Super Admin":"Employee"} · {profile.email}</Text><Button component="a" href="/admin" color="orange.5" variant="light" size="sm">Account</Button></Group></Group></Container></Box>
  <Container size="xl" py="xl"><Stack gap="lg">

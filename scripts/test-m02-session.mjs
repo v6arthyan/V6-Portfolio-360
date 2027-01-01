@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import worker from "../cloudflare/m02-access-worker.mjs";
@@ -9,6 +10,7 @@ CREATE TABLE sessions(key_hash TEXT PRIMARY KEY,email TEXT NOT NULL,touched INTE
 CREATE TABLE used_tokens(token_hash TEXT PRIMARY KEY,expires INTEGER NOT NULL);
 CREATE TABLE audit(id INTEGER PRIMARY KEY AUTOINCREMENT,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE portfolio_pilot(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,payload TEXT NOT NULL,last_operation TEXT NOT NULL);`);
+db.exec(readFileSync(new URL("../cloudflare/mint-live.sql",import.meta.url),"utf8"));
 const DB = {
   prepare(sql) { return { bind(...args) { return {
     async first(){return db.prepare(sql).get(...args) || null;},
@@ -84,6 +86,38 @@ try{
  result=await op(admin,{revision:pilot.revision,action:"archive",id:added.id});check(result,200);pilot=await result.json();assert.equal(pilot.clients.length,6);
  assert.ok(db.prepare("SELECT count(*) AS n FROM audit WHERE action='portfolio.archive'").get().n===1);
 
+ // Live Mint: authenticated upload, independent reconciliation, encrypted storage, no duplicates.
+ const mint=(cookie,body,csrf=true)=>req("/api/mint",{method:"POST",cookie,body,csrf});
+ const report={format:"xlsx",metadata:"Portfolio Valuation Report as on 01-01-2024\nSynthetic investor (ABCDE1234F)",rows:[
+ ["Equity"],["Test Fund Direct (G)","0001","10","100","12","120","0","20","365","20","20"],
+ ["Test Fund Regular (G)","0002","10","200","11","220","0","20","365","10","10"],
+ ["Grand Total","","","300","","340","0","40"]]};
+ const job={action:"import",name:"Synthetic Investor QA",pan:"ABCDE1234F",report};
+ check(await req("/api/mint"),401);
+ check(await mint(employee,job),403);
+ check(await mint(admin,job,false),403);
+ check(await mint(admin,{...job,pan:"AAAAA0000A"}),422);
+ check(await mint(admin,{...job,report:{...report,rows:report.rows.slice(0,-1)}}),422);
+ const preview=await mint(admin,{...job,action:"validate"});check(preview,200);
+ const reconciled=(await preview.json()).report;assert.equal(reconciled.total,"340.00");assert.equal(reconciled.schemes.length,1);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM mint_clients").get().n,0);
+ const imported=await mint(admin,job);check(imported,201);
+ const saved=await imported.json(),cid=saved.id;
+ check(await mint(admin,{...job,clientId:cid}),409);
+ const listing=await (await req("/api/mint",{cookie:employee})).json();assert.equal(listing.clients.length,1);
+ assert.equal(listing.clients[0].panMasked,"******234F");
+ const details=await (await req("/api/mint?client="+cid,{cookie:employee})).json();assert.equal(details.report.positions.length,2);assert.equal(details.report.total,"340.00");
+ assert.ok(!db.prepare("SELECT payload FROM mint_clients").get().payload.includes("ABCDE1234F"));
+ assert.ok(!db.prepare("SELECT payload FROM mint_snapshots").get().payload.includes("Test Fund"));
+ check(await mint(employee,{action:"download",id:cid,snapshot:saved.snapshotId}),403);
+ check(await mint(admin,{action:"download",id:cid,snapshot:saved.snapshotId}),200);
+ check(await mint(admin,{action:"rename",id:cid,revision:1,name:"Synthetic Investor Updated"}),200);
+ check(await mint(admin,{action:"rename",id:cid,revision:1,name:"Stale Update"}),409);
+ const nextReport={...report,metadata:report.metadata.replace("01-01-2024","02-01-2024")};
+ check(await mint(admin,{...job,clientId:cid,report:nextReport}),201);
+ const history=await (await req("/api/mint?client="+cid,{cookie:admin})).json();assert.equal(history.history.length,2);
+ check(await mint(admin,{action:"archive",id:cid,revision:3}),200);
+ assert.equal((await (await req("/api/mint",{cookie:admin})).json()).clients.length,0);
  check(await req("/api/staff",{cookie:admin}),200);
  check(await req("/api/logout",{method:"POST",cookie:employee,csrf:false}),403);
  const key=createHash("sha256").update(employee.split("=")[1]).digest("hex");

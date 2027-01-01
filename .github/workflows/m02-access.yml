@@ -23,6 +23,7 @@ jobs:
         run: |
           node --check cloudflare/m02-access-worker.mjs
           node --check cloudflare/m02-portfolio.mjs
+          node --check cloudflare/mint-live.mjs
       - name: OAuth and session regression
         run: node --test cloudflare/m02-access.test.mjs
       - name: Encrypted D1 portfolio integration and permissions
