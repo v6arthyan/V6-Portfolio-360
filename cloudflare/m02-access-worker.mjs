@@ -4,7 +4,7 @@ const RIGHTS = ["view","edit","upload","review","download","research","rate","de
 const COOKIE = "v6p360_session";
 const TTL = 30 * 60;
 
-const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V6 Portfolio 360 | Staff Access</title><style>body{font:15px system-ui,Segoe UI,sans-serif;background:#f5f7fb;color:#142e53;margin:0}header{background:#122d50;color:white;padding:24px 6vw;border-bottom:4px solid #f47f20}header b{font-size:24px}main{max-width:1050px;margin:32px auto;padding:0 18px}section{background:white;border:1px solid #dae1eb;border-radius:12px;padding:24px;margin-bottom:18px}h2{margin:0 0 16px;font-size:19px}p{line-height:1.6}.muted{color:#63758b}.orange{color:#bd580e}.tag{background:#e8eef5;padding:5px 10px;border-radius:18px;font-size:13px}button{padding:9px 15px;border:0;border-radius:7px;background:#122d50;color:#fff;cursor:pointer;margin:4px 6px 4px 0}button:hover{background:#234a78}button.danger{background:#9e3740}button:disabled{opacity:.5;cursor:not-allowed}label{display:inline-flex;gap:5px;align-items:center;margin:7px 14px 7px 0}input[type=checkbox]{accent-color:#e87521}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px;border-bottom:1px solid #e5e9f0;text-align:left}th{color:#65758b}.staff{border-top:1px solid #e8edf3;padding:15px 0}.staff:first-child{border-top:0}#status{font-weight:600;min-height:22px}.error{color:#a52632}.success{color:#146944}footer{text-align:center;color:#66748a;padding:22px 0;font-size:12px}</style></head><body><header><b>V6 Portfolio 360</b><div>Employee Access &amp; Permissions</div></header><main><section><h2>Secure Workspace Access</h2><div id="status">Checking configuration...</div><div id="google-signin"></div><div id="account"></div><button id="logout" hidden>Sign out</button></section><section id="admin" hidden><h2>Super Admin — Employee Approval</h2><p class="muted">Only verified Google Workspace employees can request access. Grant permissions individually; deactivation terminates existing sessions.</p><div id="staff"></div></section><section id="audit-panel" hidden><h2>Activity Log</h2><div id="audit"></div></section><section id="employee" hidden><h2>Your Access</h2><div id="rights"></div><p class="muted">Portfolio processing is separate and remains disabled until the private portfolio service is deployed.</p></section></main><footer>V6 ARTHGYAN LLP · Internal access only · No real portfolio data stored in this service</footer><script src="https://accounts.google.com/gsi/client" async defer></script><script src="/app.js" defer></script></body></html>';
+const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V6 Portfolio 360 | Staff Access</title><style>body{font:15px system-ui,Segoe UI,sans-serif;background:#f5f7fb;color:#142e53;margin:0}header{background:#122d50;color:white;padding:24px 6vw;border-bottom:4px solid #f47f20}header b{font-size:24px}main{max-width:1050px;margin:32px auto;padding:0 18px}section{background:white;border:1px solid #dae1eb;border-radius:12px;padding:24px;margin-bottom:18px}h2{margin:0 0 16px;font-size:19px}p{line-height:1.6}.muted{color:#63758b}.orange{color:#bd580e}.tag{background:#e8eef5;padding:5px 10px;border-radius:18px;font-size:13px}button{padding:9px 15px;border:0;border-radius:7px;background:#122d50;color:#fff;cursor:pointer;margin:4px 6px 4px 0}button:hover{background:#234a78}button.danger{background:#9e3740}button:disabled{opacity:.5;cursor:not-allowed}label{display:inline-flex;gap:5px;align-items:center;margin:7px 14px 7px 0}input[type=checkbox]{accent-color:#e87521}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:9px;border-bottom:1px solid #e5e9f0;text-align:left}th{color:#65758b}.staff{border-top:1px solid #e8edf3;padding:15px 0}.staff:first-child{border-top:0}#status{font-weight:600;min-height:22px}.error{color:#a52632}.success{color:#146944}footer{text-align:center;color:#66748a;padding:22px 0;font-size:12px}</style></head><body><header><b>V6 Portfolio 360</b><div>Employee Access &amp; Permissions</div></header><main><section><h2>Secure Workspace Access</h2><div id="status">Checking configuration...</div><div id="google-signin"></div><div id="account"></div><a id="dashboard-link" href="/" hidden style="display:inline-block;padding:9px 15px;border-radius:7px;background:#ea7725;color:white;text-decoration:none;margin:7px 6px 7px 0">Open Portfolio Dashboard</a><button id="logout" hidden>Sign out</button></section><section id="admin" hidden><h2>Super Admin — Employee Approval</h2><p class="muted">Only verified Google Workspace employees can request access. Grant permissions individually; deactivation terminates existing sessions.</p><div id="staff"></div></section><section id="audit-panel" hidden><h2>Activity Log</h2><div id="audit"></div></section><section id="employee" hidden><h2>Your Access</h2><div id="rights"></div><p class="muted">Portfolio processing is separate and remains disabled until the private portfolio service is deployed.</p></section></main><footer>V6 ARTHGYAN LLP · Internal access only · No real portfolio data stored in this service</footer><script src="https://accounts.google.com/gsi/client" async defer></script><script src="/app.js" defer></script></body></html>';
 
 const CLIENT = String.raw`'use strict';
 const $ = id => document.getElementById(id);
@@ -26,7 +26,7 @@ async function start(){
  async function installGoogle(){
   if(!window.google?.accounts?.id){setTimeout(installGoogle,150);return;}
   window.google.accounts.id.initialize({client_id:config.clientId,callback:async r=>{
-   try{status('Verifying your Workspace identity...');await call('login','POST',{credential:r.credential});await loadMe();}
+   try{status('Verifying your Workspace identity...');await call('login','POST',{credential:r.credential});await loadMe();if(current?.permissions.includes("view"))location.assign("/");}
    catch(e){status(e.message,'error');}
   }});
   window.google.accounts.id.renderButton($('google-signin'),{theme:'outline',size:'large',text:'signin_with',width:260});
@@ -36,7 +36,7 @@ async function start(){
 }
 async function loadMe(){
  const me=await call('me');current=me;
- $('google-signin').hidden=true;$('logout').hidden=false;
+ $('google-signin').hidden=true;$('logout').hidden=false;$('dashboard-link').hidden=!me.permissions.includes('view');
  $('account').textContent=me.email+' · '+(me.role==='Admin'?'Super Admin':'Employee');
  status('Authenticated session · 30-minute inactivity expiry','success');
  if(me.role==='Admin'){$('admin').hidden=false;$('audit-panel').hidden=false;await Promise.all([loadStaff(),loadAudit()]);}
@@ -135,14 +135,61 @@ function validPermissions(perms){
  (!perms.some(p=>["edit","upload","review","download","delete"].includes(p))||perms.includes("view"))&&
  (!perms.includes("rate")||perms.includes("research"));
 }
+const DASHBOARD_PULSE = `'use strict';
+let lastUserAction = Date.now();
+for (const ev of ['pointerdown','keydown','input','scroll']) addEventListener(ev,() => { lastUserAction=Date.now(); },{passive:true});
+setInterval(async () => {
+  if(Date.now()-lastUserAction>=30*60*1000){location.replace('/login');return;}
+  if(Date.now()-lastUserAction<90*1000){
+    try {
+      const response=await fetch('/api/heartbeat',{method:'POST',credentials:'same-origin',headers:{'X-V6-Request':'1'},cache:'no-store'});
+      if(!response.ok)location.replace('/login');
+    } catch {location.replace('/login');}
+  }
+},60*1000);`;
+function portal(){return new Response(PAGE,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'","X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff"}});}
+async function serveDashboard(request,env,who){
+ if(!who.permissions.includes("view"))return portal();
+ if(!env.DEMO?.fetch)return problem(503,"Sample dashboard service is not configured");
+ const source = new URL(request.url);
+ source.pathname = source.pathname.replace(/^\/dashboard(?=\/|$)/,"") || "/";
+ const headers = new Headers(request.headers);
+ headers.delete("Cookie");
+ headers.delete("Authorization");
+ const result = await env.DEMO.fetch(new Request(source,{method:request.method,headers}));
+ const responseHeaders = new Headers(result.headers);
+ responseHeaders.set("Cache-Control","private, no-store");
+ responseHeaders.set("X-Frame-Options","DENY");
+ responseHeaders.set("X-Content-Type-Options","nosniff");
+ responseHeaders.set("Vary","Cookie");
+ if(result.headers.get("Content-Type")?.includes("text/html")){
+  const size=Number(result.headers.get("Content-Length")||0);
+  if(size>1048576)return problem(502,"Unexpected dashboard response");
+  const html=await result.text();
+  if(html.length>1048576)return problem(502,"Unexpected dashboard response");
+  const bar = '<aside style="position:relative;z-index:9999;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#142d51;color:white;padding:9px 22px;border-bottom:3px solid #f47f20;font:13px system-ui,sans-serif"><span><strong>V6 Portfolio 360</strong> · SAMPLE-DATA PREVIEW · No real investor records</span><a href="/admin" style="color:white;text-decoration:underline">Staff access &amp; sign out</a></aside><script src="/access-heartbeat.js" defer></script>';
+  responseHeaders.delete("Content-Length");
+  responseHeaders.delete("Content-Encoding");
+  responseHeaders.delete("ETag");
+  return new Response(html.replace(/<body([^>]*)>/i, "<body$1>"+bar),{status:result.status,headers:responseHeaders});
+ }
+ return new Response(result.body,{status:result.status,headers:responseHeaders});
+}
 export default {
  async fetch(request,env){
   try{
    const u=new URL(request.url),path=u.pathname,method=request.method;
-   if(path==="/")return new Response(PAGE,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'","X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff"}});
+   if(path==="/login"||path==="/admin")return portal();
+   if(path==="/access-heartbeat.js")return new Response(DASHBOARD_PULSE,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+   if(path==="/"){const viewer=await auth(request,env);return viewer?serveDashboard(request,env,viewer):portal();}
    if(path==="/app.js")return new Response(CLIENT,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
    if(path==="/health")return json({service:"M02 access",status:"ready",googleConfigured:!!env.GOOGLE_CLIENT_ID,privatePortfolios:false});
-   if(!path.startsWith("/api/"))return problem(404,"Not found");
+   if(!path.startsWith("/api/")){
+    if(method!=="GET"&&method!=="HEAD")return problem(405,"Read-only preview");
+    const viewer=await auth(request,env);
+    if(!viewer)return new Response(null,{status:303,headers:{"Location":"/login","Cache-Control":"no-store"}});
+    return serveDashboard(request,env,viewer);
+   }
    if(method!=="GET"){
     if(!["POST","PUT"].includes(method)||request.headers.get("Origin")!==u.origin||
       request.headers.get("X-V6-Request")!=="1"||
