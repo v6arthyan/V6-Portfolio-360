@@ -168,7 +168,7 @@ export default {
     const token=crypto.randomUUID()+"."+crypto.randomUUID();
     await env.DB.prepare("INSERT INTO sessions(key_hash,email,touched,created) VALUES(?,?,?,?)").bind(await sha256(token),claims.email,now,now).run();
     await audit(env.DB,claims.email,"login.success","self");
-    return json({ok:true},{valueOf:()=>200}.valueOf(),{"Set-Cookie":setCookie(token)});
+    return json({ok:true},200,{"Set-Cookie":setCookie(token)});
    }
    const user=await auth(request,env);
    if(!user)return problem(401,"Sign-in required");
