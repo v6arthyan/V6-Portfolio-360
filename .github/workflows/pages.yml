@@ -1,4 +1,4 @@
-name: Portfolio demo on GitHub Pages
+name: Portfolio secure entry on GitHub Pages
 on:
   push:
     branches: [main]
@@ -21,14 +21,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-        env:
-          GITHUB_PAGES: 'true'
+      - name: Create secure workspace entry
+        run: |
+          mkdir -p out
+          cat > out/index.html <<'HTML'
+          <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="refresh" content="0; url=https://v6-portfolio-360-access.customercare-e45.workers.dev/"><title>V6 Portfolio 360</title></head><body><h1>V6 Portfolio 360</h1><p><a href="https://v6-portfolio-360-access.customercare-e45.workers.dev/">Open your secure employee workspace</a></p></body></html>
+          HTML
       - name: Allow any automatic branch deployment to finish first
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,28 +46,22 @@ jobs:
         with:
           artifact_name: dashboard-${{ github.run_attempt }}
 
-      - name: Verify live dashboard and Next.js assets
+      - name: Verify secure workspace entry
         env:
           SITE_URL: ${{ steps.deploy.outputs.page_url }}
+          ACCESS_URL: https://v6-portfolio-360-access.customercare-e45.workers.dev
         run: |
           set -eu
           for attempt in {1..12}; do
             if curl -fsSL --max-time 15 "${SITE_URL}?build=${GITHUB_SHA}&check=$attempt" -o /tmp/home &&
-              grep -q 'Review queue' /tmp/home &&
-              grep -q 'New review' /tmp/home &&
-              grep -q '/V6-Portfolio-360/_next/static/' /tmp/home; then
-              python - <<'PY'
-          import os, re, urllib.request, urllib.parse
-          paths = set(re.findall(r'(?:src|href)="([^"]+/_next/static/[^"]+\.(?:css|js))"', open('/tmp/home').read()))
-          assert paths, 'Missing dashboard assets'
-          for path in paths:
-              with urllib.request.urlopen(urllib.parse.urljoin(os.environ['SITE_URL'],path), timeout=15) as r:
-                  assert r.status == 200 and 'html' not in r.headers.get_content_type(), path
-          print('Verified live Review queue, New review and',len(paths),'assets')
-          PY
+              grep -q 'http-equiv="refresh"' /tmp/home &&
+              grep -q 'v6-portfolio-360-access.customercare-e45.workers.dev' /tmp/home; then
+              curl -fsSL --max-time 15 "$ACCESS_URL/" | grep -q 'Secure Workspace Access'
+              test "$(curl -s -o /tmp/denied -w '%{http_code}' "$ACCESS_URL/api/mint")" = 401
+              echo "Verified GitHub Pages entry and signed-out portfolio access denial"
               exit 0
             fi
             sleep 5
           done
-          echo "::error::Dashboard missing. Check Settings > Pages > Source > GitHub Actions."
+          echo "::error::Secure entry not deployed."
           exit 1
