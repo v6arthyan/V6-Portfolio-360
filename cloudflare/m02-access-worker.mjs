@@ -157,14 +157,14 @@ export default {
     let claims;
     try{claims=await verifyGoogle(credential,env.GOOGLE_CLIENT_ID,env.WORKSPACE_DOMAIN)}catch{return problem(401,"Google Workspace identity verification failed")}
     const now=Math.floor(Date.now()/1000);
-    const hash=await sha256(credential);
-    const used=await env.DB.prepare("INSERT OR IGNORE INTO used_tokens(token_hash,expires) VALUES(?,?)").bind(hash,claims.expiry).run();
-    if(used.meta?.changes!==1)return problem(401,"Google credential already used; sign in again");
     await env.DB.prepare("INSERT OR IGNORE INTO staff(email,active,permissions) VALUES(?,0,'[]')").bind(claims.email).run();
     const isAdmin=claims.email===env.ADMIN_EMAIL.toLowerCase();
     const staff=isAdmin?{active:1}:await env.DB.prepare("SELECT active FROM staff WHERE email=?").bind(claims.email).first();
     if(!staff?.active){await audit(env.DB,claims.email,"login.pending","approval");return problem(403,"Super Admin approval required. Ask the administrator to approve your Workspace account.");
     }
+    const hash=await sha256(credential);
+    const used=await env.DB.prepare("INSERT OR IGNORE INTO used_tokens(token_hash,expires) VALUES(?,?)").bind(hash,claims.expiry).run();
+    if(used.meta?.changes!==1)return problem(401,"Google credential already used; sign in again");
     const token=crypto.randomUUID()+"."+crypto.randomUUID();
     await env.DB.prepare("INSERT INTO sessions(key_hash,email,touched,created) VALUES(?,?,?,?)").bind(await sha256(token),claims.email,now,now).run();
     await audit(env.DB,claims.email,"login.success","self");
