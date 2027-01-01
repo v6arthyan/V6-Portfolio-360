@@ -135,18 +135,6 @@ function validPermissions(perms){
  (!perms.some(p=>["edit","upload","review","download","delete"].includes(p))||perms.includes("view"))&&
  (!perms.includes("rate")||perms.includes("research"));
 }
-const DASHBOARD_PULSE = `'use strict';
-let lastUserAction = Date.now();
-for (const ev of ['pointerdown','keydown','input','scroll']) addEventListener(ev,() => { lastUserAction=Date.now(); },{passive:true});
-setInterval(async () => {
-  if(Date.now()-lastUserAction>=30*60*1000){location.replace('/login');return;}
-  if(Date.now()-lastUserAction<90*1000){
-    try {
-      const response=await fetch('/api/heartbeat',{method:'POST',credentials:'same-origin',headers:{'X-V6-Request':'1'},cache:'no-store'});
-      if(!response.ok)location.replace('/login');
-    } catch {location.replace('/login');}
-  }
-},60*1000);`;
 function portal(){return new Response(PAGE,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'","X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff"}});}
 async function serveDashboard(request,env,who){
  if(!who.permissions.includes("view"))return portal();
@@ -170,7 +158,6 @@ export default {
   try{
    const u=new URL(request.url),path=u.pathname,method=request.method;
    if(path==="/login"||path==="/admin")return portal();
-   if(path==="/access-heartbeat.js")return new Response(DASHBOARD_PULSE,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
    if(path==="/"){const viewer=await auth(request,env);return viewer?serveDashboard(request,env,viewer):portal();}
    if(path==="/app.js")return new Response(CLIENT,{headers:{"Content-Type":"application/javascript; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
    if(path==="/health")return json({service:"M02 access",status:"ready",googleConfigured:!!env.GOOGLE_CLIENT_ID,privatePortfolios:false});
