@@ -38,6 +38,8 @@ import { asOf, clients, funds, schemes, initial, money, Review, sources } from "
 import {downloadCsv,downloadFile} from "./download";
 import sampleFiles from "./sample-files.json";
 import SchemeMaster from "./SchemeMaster";
+import {defaultPreferences,freshWorkspace,replaceStatement,visit,type Preferences,type Stage} from "./workspace";
+const stepStages:Stage[]=["Statement","Overview","Holdings","Valuation & SIP","Rebalance model","Report","Performance & risk","Overlap & exposure","Health score","Analysis selection","Alternatives","Follow-up"];
 type Client=typeof clients[number];
 
 // One application entry point: production opens the signed-in employee
@@ -59,10 +61,11 @@ function SampleWorkspace() {
     [branch, setBranch] = useState("All branches"),
     [view, setView] = useState("Dashboard"),
     [query, search] = useState(""),
-    [id, pick] = useState(0),
-    [step, move] = useState(0);
+    [id, pick] = useState(0);
+  const [prefs,setPrefs]=useLocalStorage<Preferences>({key:"v6-m01-preferences",defaultValue:defaultPreferences});
   const manager = role !== "RM";
-  const reviews=records.map(c=>savedReviews[c.id]??{...initial[0],date:c.date});
+  const reviews=records.map(c=>{const old=savedReviews[c.id]??{...initial[0],date:c.date,parts:prefs.defaults.report_sections,workspace:freshWorkspace(prefs.defaults)}; return {...old,workspace:old.workspace??{...freshWorkspace(prefs.defaults),report_sections:old.parts}}});
+  const step=Math.max(0,stepStages.indexOf(reviews[id]?.workspace.stage??"Overview"));
   const [editing,setEditing]=useState<number|null>(null),[name,setName]=useState(""),[rm,setRm]=useState("RM 01"),[office,setOffice]=useState("Lucknow");
   const [format,setFormat]=useState<"xlsx"|"pdf">("xlsx"),[file,setFile]=useState<File|null>(null),[message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
   const editClient=(c?:Client)=>{setEditing(c?.id??-1);setName(c?.name??"Demo Investor "+String(records.length+1).padStart(2,"0"));setRm(c?.rm??"RM 01");setOffice(c?.branch??"Lucknow")};
@@ -104,11 +107,15 @@ function SampleWorkspace() {
     search("");
     window.scrollTo(0, 0);
   };
-  const open = (i: number, s: number) => {
+  const open = (i: number, s?: number) => {
     pick(i);
-    move(s);
+    if(s!==undefined&&reviews[i].status!=="Final")patch(i,{workspace:visit(reviews[i].workspace,stepStages[s])});
+    else if(s!==undefined) setFinalStage(stepStages[s]);
+    else setFinalStage(reviews[i].workspace.stage);
     go("Review");
   };
+  const [finalStage,setFinalStage]=useState<Stage>("Overview");
+  const move=(s:number)=>{if(reviews[id].status==="Final")setFinalStage(stepStages[s]);else patch(id,{workspace:visit(reviews[id].workspace,stepStages[s])})};
   const patch = (i: number, p: Partial<Review>) =>
     setReviews((old) => records.map((c, j) => j === i ? {...(old[j]??reviews[j]),...p} : old[j]??reviews[j]));
   const filtered = list
@@ -132,7 +139,7 @@ function SampleWorkspace() {
             const r = reviews[c.id];
             return [
               <Box key={c.id}>
-                <UnstyledButton aria-label={"Open portfolio for "+c.name} onClick={()=>open(c.id,1)} style={{color:"#245b98",fontWeight:600,textDecoration:"underline",textUnderlineOffset:3}}>{c.name}</UnstyledButton>
+                <UnstyledButton aria-label={"Open portfolio for "+c.name} onClick={()=>open(c.id)} style={{color:"#245b98",fontWeight:600,textDecoration:"underline",textUnderlineOffset:3}}>{c.name}</UnstyledButton>
                 {manager && (
                   <Text size="xs" c="dimmed">
                     {c.rm} · {c.branch}
@@ -147,9 +154,9 @@ function SampleWorkspace() {
                 key="open"
                 size="xs"
                 variant="light"
-                onClick={() => open(c.id, 1)}
+                onClick={() => open(c.id)}
               >
-                Open →
+                {r.status==="Draft"?"Resume →":"Open →"}
               </Button>,
               ...(view==="Clients"?[<Group key="actions" gap={4} wrap="nowrap"><Button size="xs" variant="light" leftSection={<Pencil size={13}/>} onClick={()=>editClient(c)}>Edit</Button><Button size="xs" variant="light" onClick={()=>{pick(c.id);setFile(null);setMessage("");go("Upload statements")}}>Upload</Button><Button size="xs" variant="light" onClick={()=>exportHoldings(c)}>CSV</Button></Group>]:[]),
             ];
@@ -272,7 +279,7 @@ function SampleWorkspace() {
               const actual=new Uint8Array(await file.arrayBuffer());
               if(!actual.every((b,i)=>b===expected[i]))throw Error("Only the supplied training file is accepted.");
               setRecords(old=>old.map(c=>c.id===id?{...clients[0],id:c.id,name:c.name,rm:c.rm,branch:c.branch,date:c.date}:c));
-              patch(id,{...initial[0],date:reviews[id].date,source:format==="xlsx"?sources[1]:sources[2],status:"Draft"});setFile(null);open(id,1);
+              patch(id,{...initial[0],date:reviews[id].date,source:format==="xlsx"?sources[1]:sources[2],status:"Draft",parts:reviews[id].workspace.report_sections,workspace:replaceStatement(reviews[id].workspace)});setFile(null);pick(id);go("Review");
               }catch(e){setMessage(e instanceof Error?e.message:"Unable to validate training file");}finally{setUploading(false);}
             }}>Validate training file & open review</Button>
           </Stack></Paper>}
@@ -362,21 +369,27 @@ function SampleWorkspace() {
                 label="Sample client"
                 value={id}
                 data={list.map((c) => ({ value: String(c.id), label: c.name }))}
-                onChange={(e) => open(Number(e.target.value), 0)}
+                onChange={(e) => open(Number(e.target.value))}
               />
               <ReviewPanel
                 client={records[id]}
-                step={step}
+                step={reviews[id].status==="Final"?Math.max(0,stepStages.indexOf(finalStage)):step}
                 move={move}
+                prefs={prefs}
+                manager={manager}
+                saveTemplate={t=>setPrefs(old=>({...old,templates:[...old.templates.filter(x=>x.name!==t.name),t]}))}
+                removeTemplate={name=>setPrefs(old=>({...old,templates:old.templates.filter(x=>x.name!==name)}))}
+                setDefaults={t=>setPrefs(old=>({...old,defaults:{analysis:t.analysis,report_sections:t.report_sections}}))}
+                chooseUpload={()=>{setFile(null);setMessage("");go("Upload statements")}}
                 review={reviews[id]}
                 update={(p) => patch(id, p)}
                 finish={() => {
                   patch(id, {
                     status: "Final",
-                    date: "2027-03-30",
+                    date: reviews[id].date,
                     done: false,
                   });
-                  go("Follow-ups");
+                  setFinalStage("Follow-up");
                 }}
               />
             </>

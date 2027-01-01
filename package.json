@@ -6,7 +6,8 @@
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "prebuild": "python3 scripts/build_scheme_master.py"
+    "prebuild": "python3 scripts/build_scheme_master.py",
+    "test:workspace": "node --experimental-strip-types scripts/test-workspace.mjs"
   },
   "dependencies": {
     "@mantine/core": "8.3.18",

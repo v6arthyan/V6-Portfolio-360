@@ -9,8 +9,10 @@ export type Benchmark={id:number;name:string;source:string;min_date:string;max_d
 export type Performance={method:string;as_of:string;notice:string;groups:{name:string;weight_pct:number;benchmark:Benchmark|null;plans:{scheme:string;plan:string;code?:string;option?:string;reason?:string;batches:number[];returns?:Record<string,Period>;comparisons?:Record<string,Comparison>;risk?:Risk;observation_count?:number;first_date?:string;last_date?:string}[]}[]};
 const periods=["1M","3M","6M","1Y","3Y","5Y"];
 const pct=(n:number|null|undefined)=>n==null?"—":n.toFixed(2)+"%";
-export default function PerformancePanel({result,preview=false}:{result:Performance;preview?:boolean}){
- const [chosen,setChosen]=useState(["1Y","3Y","5Y","Benchmark","Volatility","Drawdown","Rolling"]);
+export default function PerformancePanel({result,preview=false,selection}:{result:Performance;preview?:boolean;selection?:string[]}){
+ const [local,setChosen]=useState(["1Y","3Y","5Y","Benchmark","Volatility","Drawdown","Rolling"]);
+ const allowed=selection?[...(selection.includes("returns")||selection.includes("benchmark")?periods:[]),...(selection.includes("benchmark")?["Benchmark"]:[]),...(selection.includes("risk")?["Volatility","Drawdown"]:[]),...(selection.includes("rolling")?["Rolling"]:[])]:[...periods,"Benchmark","Volatility","Drawdown","Rolling"];
+ const chosen=local.filter(x=>allowed.includes(x));
  const active=periods.filter(p=>chosen.includes(p));
  const count=result.groups.flatMap(g=>g.plans).filter(p=>Object.values(p.returns??{}).some(r=>r.value!=null)).length;
  const total=result.groups.reduce((n,g)=>n+g.plans.length,0);
@@ -18,7 +20,8 @@ export default function PerformancePanel({result,preview=false}:{result:Performa
   <Group justify="space-between"><Title order={4}>Scheme performance & risk</Title><Badge color={count?"teal":"gray"} variant="light">{count}/{total} plans with historical returns</Badge></Group>
   <Text c="dimmed" size="sm">As of {result.as_of}. Scheme-level review; plan-specific Growth NAV performance is shown separately.</Text>
   {preview&&<Alert color="blue" variant="light">Historical NAV and benchmark data have not been loaded. Metrics require authorised market data imports; no illustrative returns are assigned to real funds.</Alert>}
-  <Checkbox.Group label="Select review parameters" value={chosen} onChange={setChosen}><Group gap="sm" mt="xs">{[...periods,"Benchmark","Volatility","Drawdown","Rolling"].map(p=><Checkbox size="sm" key={p} value={p} label={p}/>)}</Group></Checkbox.Group>
+  <Checkbox.Group label="Select review parameters" value={chosen} onChange={setChosen}><Group gap="sm" mt="xs">{allowed.map(p=><Checkbox size="sm" key={p} value={p} label={p}/>)}</Group></Checkbox.Group>
+  {selection?.includes("category")&&<Alert color="yellow">Category peer data is not yet available.</Alert>}
   {result.groups.map((g,i)=><Paper key={i} withBorder p="md"><Stack gap="xs">
    <Group justify="space-between"><Text fw={650}>{g.name}</Text><Text size="sm" c="dimmed">Statement weight {g.weight_pct}%</Text></Group>
    {chosen.includes("Benchmark")&&<Text size="xs" c="dimmed">{g.benchmark?g.benchmark.name+" · "+g.benchmark.source:"Benchmark not selected"}</Text>}

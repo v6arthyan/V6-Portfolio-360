@@ -1,4 +1,6 @@
-import { Alert, Badge, Box, Button, Checkbox, Group, NativeSelect, Paper, Progress, RingProgress, SimpleGrid, Slider, Stack, Table, Text, Textarea, Title } from "@mantine/core";
+import { Alert, Badge, Box, Button, Checkbox, Group, NativeSelect, Paper, Progress, RingProgress, SimpleGrid, Slider, Stack, Table, Text, Textarea, TextInput, Title } from "@mantine/core";
+import {WorkspaceNav,AnalysisChooser,InputException} from "./WorkspaceControls";
+import {visit,enabled,type Stage,type Preferences,type Template,type WorkspaceState,analysisByStage} from "./workspace";
 import HealthPanel from "./HealthPanel";
 import ExposurePanel from "./ExposurePanel";
 import PerformancePanel from "./PerformancePanel";
@@ -13,10 +15,14 @@ export function Breakdown({labels,values,title,percent=false}:{labels:string[],v
  {labels.map((l,i)=><Group justify="space-between" key={l}><Group gap="xs"><Badge circle size="xs" color={colors[i]}/><Text size="sm">{l}</Text></Group><Text fw={650}>{values[i]}{percent?"%":""}</Text></Group>)}</Stack>
 }
 const Metric=({label,value,caption}:{label:string,value:string,caption?:string})=><Paper p="md" bg="#f3f6fa"><Text size="xs" c="dimmed">{label}</Text><Title order={3} mt={4}>{value}</Title>{caption&&<Text size="xs" c="dimmed" mt={4}>{caption}</Text>}</Paper>
-export default function ReviewPanel({client:c,review:r,step,move,update,finish}:{client:typeof clients[number],review:Review,step:number,move:(n:number)=>void,update:(p:Partial<Review>)=>void,finish:()=>void}){
+const panelStages:Stage[]=["Statement","Overview","Holdings","Valuation & SIP","Rebalance model","Report","Performance & risk","Overlap & exposure","Health score","Analysis selection","Alternatives","Follow-up"];
+export default function ReviewPanel({client:c,review:r,step,move,update,finish,prefs,manager,saveTemplate,removeTemplate,setDefaults,chooseUpload}:{client:typeof clients[number],review:Review,step:number,move:(n:number)=>void,update:(p:Partial<Review>)=>void,finish:()=>void,prefs:Preferences,manager:boolean,saveTemplate:(t:Template)=>void,removeTemplate:(name:string)=>void,setDefaults:(t:Template)=>void,chooseUpload:()=>void}){
+ const locked=r.status==="Final";
+ const w={...r.workspace,stage:panelStages[step]??"Overview"};
+ const selectWorkspace=(next:WorkspaceState)=>{if(!locked)update({workspace:next,parts:next.report_sections,status:"Draft"});else move(panelStages.indexOf(next.stage))};
  const cas=r.source==="CAS PDF",current=allocation(c.weights),target=allocation(c.weights,r.shift)
  const ledger=c.valuation
- const edit=(p:Partial<Review>)=>update({...p,status:"Draft"})
+ const edit=(p:Partial<Review>)=>{if(!locked)update({...p,status:"Draft"})}
  const summary=<SimpleGrid cols={{base:2,md:4}}>
    <Metric label="Statement value" value={money(c.value)}/>
    <Metric label={cas?"Illustrative FIFO cost":"Illustrative purchase value"} value={rupees(ledger.fifo_remaining_cost!)}/>
@@ -44,28 +50,31 @@ export default function ReviewPanel({client:c,review:r,step,move,update,finish}:
   <Text size="sm" c="dimmed">Costs are illustrative only. No capital gains tax or exit load calculation.</Text>
  </Stack>
  const scenario=<Stack><GridTable head={["Product","Current","Modelled"]} body={products.map((p,i)=>[p,current[i]+"%",target[i]+"%"])}/><Text size="sm">Hypothetical allocation change {r.shift} percentage points, moving {money(c.value*r.shift/100)} from equity to debt in this fictional portfolio. No fund or transaction recommendation is generated. Taxes and exit loads excluded.</Text></Stack>
- const performance=<PerformancePanel preview result={{method:"M07.1",as_of:asOf,notice:"1–6 month absolute returns; 1–5 year annualised returns. Risk uses 36 monthly return observations and rolling one-year windows. Not investor XIRR.",groups:ledger.scheme_groups.map(g=>({name:g.name,weight_pct:g.weight_pct,benchmark:null,plans:g.holdings.map(i=>({scheme:schemes[i].name,plan:schemes[i].plan,code:schemes[i].code,option:schemes[i].option,batches:[],reason:"History not loaded"}))}))}}/>;
- const overlap=<ExposurePanel preview result={{method:"M08.1",statement_date:asOf,disclosure_date:"",covered_value:"0",portfolio_value:String(c.value*100000),coverage_pct:0,complete:false,groups:ledger.scheme_groups.map((g,index)=>({index,name:g.name,weight_pct:g.weight_pct,status:"Unavailable",batch:null,reason:"AMC holding disclosure not loaded"})),batches:[],stocks:[],stock_count:0,duplicate_stock_count:0,top_5_long_pct:0,sectors:[],market_caps:[],assets:[],pairs:[],pair_count:0,sif:[],notice:"Overlap requires a common disclosure date and exact underlying stock ISINs. Stock weights, sector and market-cap exposures are not estimated."}}/>;
+ const performance=<PerformancePanel preview selection={w.analysis} result={{method:"M07.1",as_of:asOf,notice:"1–6 month absolute returns; 1–5 year annualised returns. Risk uses 36 monthly return observations and rolling one-year windows. Not investor XIRR.",groups:ledger.scheme_groups.map(g=>({name:g.name,weight_pct:g.weight_pct,benchmark:null,plans:g.holdings.map(i=>({scheme:schemes[i].name,plan:schemes[i].plan,code:schemes[i].code,option:schemes[i].option,batches:[],reason:"History not loaded"}))}))}}/>;
+ const overlap=<ExposurePanel preview selection={w.analysis} result={{method:"M08.1",statement_date:asOf,disclosure_date:"",covered_value:"0",portfolio_value:String(c.value*100000),coverage_pct:0,complete:false,groups:ledger.scheme_groups.map((g,index)=>({index,name:g.name,weight_pct:g.weight_pct,status:"Unavailable",batch:null,reason:"AMC holding disclosure not loaded"})),batches:[],stocks:[],stock_count:0,duplicate_stock_count:0,top_5_long_pct:0,sectors:[],market_caps:[],assets:[],pairs:[],pair_count:0,sif:[],notice:"Overlap requires a common disclosure date and exact underlying stock ISINs. Stock weights, sector and market-cap exposures are not estimated."}}/>;
  const largest=[...ledger.scheme_groups].sort((a,b)=>b.weight_pct-a.weight_pct)[0];
  const health=<HealthPanel previewLargest={{name:largest.name,weight:largest.weight_pct}}/>;
- const tabs=["Overview","Holdings","Valuation & SIP","Rebalance model","Report","Performance & risk","Overlap & exposure","Health score"]
+
  return <Paper p={{base:"md",sm:"xl"}} withBorder><Stack gap="lg">
   <Group justify="space-between"><Box><Text c="dimmed" size="xs">Review workspace · {r.source}</Text><Title order={2}>{c.name}</Title></Box><Badge variant="light" color={r.status==="Final"?"teal":"blue"}>{r.status}</Badge></Group>
-  {step===0?<><Title order={4}>Choose statement format</Title><SimpleGrid cols={{base:1,sm:3}}>{sources.map((s,i)=><Button key={s} variant={r.source===s?"filled":"light"} h={50} onClick={()=>edit({source:s})}>{s}</Button>)}</SimpleGrid>
-     <Alert color="blue" variant="light">Sample statements only. Client file imports require employee sign-in and a connected data service.</Alert>
-     {holdings}<Group justify="space-between"><Text size="sm" c="teal.8">Sample valuation reconciles · {money(c.value)}</Text><Button color="orange.7" onClick={()=>{edit({});move(1)}}>Confirm sample import</Button></Group></>:<>
-   <Group gap={6} wrap="wrap">{tabs.map((t,i)=><Button key={t} size="sm" variant={step===i+1?"filled":"light"} onClick={()=>move(i+1)}>{t}</Button>)}</Group>
-   {step===1&&<>{summary}<SimpleGrid cols={{base:1,md:2}}><Paper withBorder p="md"><Stack gap="sm"><Title order={4}>Review status</Title><Group justify="space-between"><Text>Scheme matching</Text><Badge color="teal">6/6 sample plans</Badge></Group><Progress color="teal" value={100}/><Group justify="space-between"><Text>Risk profile</Text><Badge color="gray">Unavailable</Badge></Group><Group justify="space-between"><Text>Benchmark & risk metrics</Text><Button size="compact-xs" variant="light" onClick={()=>move(6)}>View analytics</Button></Group><Group justify="space-between"><Text>Stock overlap</Text><Button size="compact-xs" variant="light" onClick={()=>move(7)}>View exposure</Button></Group><Group justify="space-between"><Text>Health score</Text><Button size="compact-xs" variant="light" onClick={()=>move(8)}>View diagnostic</Button></Group><Button variant="light" onClick={()=>move(3)}>View valuation details</Button></Stack></Paper><Paper withBorder p="md"><Title order={4}>Product allocation</Title><Breakdown labels={products} values={current} title={money(c.value)} percent/></Paper></SimpleGrid></>}
-   {step===2&&<>{holdings}{consolidation}</>}
-   {step===3&&valuation}
-   {step===4&&<><Text>Model shift from equity to debt · {r.shift} percentage points</Text><Slider thumbLabel="Equity to debt" max={30} value={r.shift} onChange={shift=>edit({shift})}/>{scenario}<Button onClick={()=>move(5)}>Prepare report</Button></>}
-   {step===6&&performance}
-   {step===7&&overlap}
-   {step===8&&health}
-   {step===5&&<><Checkbox.Group value={r.parts} onChange={parts=>edit({parts})}><Group>{sections.map(s=><Checkbox key={s} value={s} label={s}/>)}</Group></Checkbox.Group><Textarea label="RM notes · sample text only" value={r.notes} onChange={e=>edit({notes:e.target.value})}/>
+  <WorkspaceNav state={w} change={selectWorkspace} readOnly={locked}/>
+  <InputException state={w} missing={[...(enabled(w,analysisByStage["Performance & risk"]!)?["Historical market data not loaded"]:[]),...(enabled(w,analysisByStage["Overlap & exposure"]!)?["AMC disclosures not loaded"]:[]),...(w.analysis.includes("health")?["Approved score policy not loaded"]:[])]}/>
+  {step===0&&<Stack><Title order={4}>Statement validation</Title><Text>Statement source: {r.source} · Valuation as of {asOf}</Text>{holdings}<Group justify="space-between"><Button variant="light" disabled={locked} onClick={chooseUpload}>Replace statement</Button><Button color="orange.7" onClick={()=>move(9)}>Continue to analysis selection</Button></Group></Stack>}
+  {step===9&&<AnalysisChooser state={w} change={selectWorkspace} prefs={prefs} manager={manager} locked={locked} saveTemplate={saveTemplate} removeTemplate={removeTemplate} setDefaults={setDefaults}/>}
+  {step===10&&enabled(w,analysisByStage["Alternatives"]!)&&<Stack><Title order={4}>Alternatives</Title><Alert color="yellow">Scheme evaluation and replacement shortlisting require the research and shortlist modules. No alternative is generated from incomplete data.</Alert></Stack>}
+  {step===11&&<Stack><Title order={4}>Follow-up</Title><TextInput type="date" label="Next review date" value={r.date} disabled={locked} onChange={e=>edit({date:e.currentTarget.value})}/><Textarea label="RM notes" value={r.notes} disabled={locked} onChange={e=>edit({notes:e.currentTarget.value})}/>{!locked&&<Button onClick={()=>move(5)}>Review report before finalising</Button>}</Stack>}
+  <>
+   {step===1&&<>{summary}<SimpleGrid cols={{base:1,md:2}}><Paper withBorder p="md"><Stack gap="sm"><Title order={4}>Review status</Title><Group justify="space-between"><Text>Scheme matching</Text><Badge color="teal">6/6 sample plans</Badge></Group><Progress color="teal" value={100}/><Group justify="space-between"><Text>Risk profile</Text><Badge color="gray">Unavailable</Badge></Group><Group justify="space-between"><Text>Benchmark & risk metrics</Text><Button size="compact-xs" variant="light" disabled={!enabled(w,analysisByStage["Performance & risk"]!)} onClick={()=>move(6)}>View analytics</Button></Group><Group justify="space-between"><Text>Stock overlap</Text><Button size="compact-xs" variant="light" disabled={!enabled(w,analysisByStage["Overlap & exposure"]!)} onClick={()=>move(7)}>View exposure</Button></Group><Group justify="space-between"><Text>Health score</Text><Button size="compact-xs" variant="light" disabled={!enabled(w,analysisByStage["Health score"]!)} onClick={()=>move(8)}>View diagnostic</Button></Group><Button variant="light" disabled={!enabled(w,analysisByStage["Valuation & SIP"]!)} onClick={()=>move(3)}>View valuation details</Button></Stack></Paper><Paper withBorder p="md"><Title order={4}>Product allocation</Title><Breakdown labels={products} values={current} title={money(c.value)} percent/></Paper></SimpleGrid></>}
+   {step===2&&<>{consolidation}{holdings}</>}
+   {step===3&&enabled(w,analysisByStage["Valuation & SIP"]!)&&valuation}
+   {step===4&&enabled(w,analysisByStage["Rebalance model"]!)&&<><Text>Model shift from equity to debt · {r.shift} percentage points</Text><Slider thumbLabel="Equity to debt" max={30} value={r.shift} disabled={locked} onChange={shift=>edit({shift})}/>{scenario}<Button onClick={()=>move(5)}>Prepare report</Button></>}
+   {step===6&&enabled(w,analysisByStage["Performance & risk"]!)&&performance}
+   {step===7&&enabled(w,analysisByStage["Overlap & exposure"]!)&&overlap}
+   {step===8&&enabled(w,analysisByStage["Health score"]!)&&health}
+   {step===5&&<><Checkbox.Group value={r.parts} onChange={parts=>edit({parts,workspace:{...r.workspace,report_sections:parts}})}><Group>{sections.map(s=><Checkbox key={s} value={s} label={s} disabled={locked}/>)}</Group></Checkbox.Group><Textarea label="RM notes · sample text only" value={r.notes} disabled={locked} onChange={e=>edit({notes:e.target.value})}/>
       <div id="report"><Stack gap="lg"><Title order={3}>V6 Portfolio 360 · {c.name}</Title><Text size="sm">Fictional portfolio review · Official NAV date {asOf}</Text>{[summary,holdings,valuation,scenario,performance,overlap,health].map((part,i)=>r.parts.includes(sections[i])&&<div key={i}>{part}</div>)}<Text>{r.notes}</Text><Text size="xs">Illustrative portfolio only. Real scheme names and NAVs are included for interface testing. Not for distribution or investment decisions.</Text></Stack></div>
-      <Group><Button disabled={!r.parts.length} variant="light" onClick={()=>window.print()}>Print / PDF</Button><Button disabled={!r.parts.length} onClick={finish}>Finalise & schedule</Button></Group>
+      <TextInput type="date" label="Next review date" value={r.date} disabled={locked} onChange={e=>edit({date:e.currentTarget.value})}/><Group><Button disabled={!r.parts.length} variant="light" onClick={()=>window.print()}>Print / PDF</Button><Button disabled={!r.parts.length||locked} onClick={finish}>Finalise & schedule</Button></Group>
    </>}
-  </>}
+  </>
  </Stack></Paper>
 }

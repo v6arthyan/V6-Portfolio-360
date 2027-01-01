@@ -2,6 +2,8 @@
 import { useState, useRef, useEffect } from "react";
 import Script from "next/script";
 import SchemeMaster from "../SchemeMaster";
+import {WorkspaceNav,AnalysisChooser,InputException} from "../WorkspaceControls";
+import {defaultPreferences,freshWorkspace,enabled,analysisByStage,type Preferences,type WorkspaceState,type Stage,type Template} from "../workspace";
 import {downloadCsv,downloadFile} from "../download";
 import HealthPanel, {PolicyEditor,type Health,type Policy,type Rules} from "../HealthPanel";
 import ExposurePanel, {type Exposure,type Disclosure} from "../ExposurePanel";
@@ -55,6 +57,7 @@ type Report = {
   profile: string | null;
   version: number;
   status: string;
+  workspace?:WorkspaceState;
   notes: string;
   actions: Action[];
   next_review?: string;
@@ -97,6 +100,13 @@ export default function Internal() {
     >([]),
     [report, show] = useState<Report | null>(null);
   const [staffRole,setStaffRole]=useState("");
+  const [prefs,setPrefs]=useState<Preferences>(defaultPreferences);
+  const [finalStage,setFinalStage]=useState<Stage>("Overview");
+  const [draftDirty,setDraftDirty]=useState(false);
+  const w=report?.workspace??freshWorkspace(prefs.defaults);
+  const active=report?.status==="final"?finalStage:w.stage;
+  const has=(stage:Stage)=>!analysisByStage[stage]||enabled(w,analysisByStage[stage]!);
+  const manager=staffRole==="Admin"||staffRole==="Management";
   const [editing,setEditing]=useState<Investor|null>(null);
   const [clientSearch,setClientSearch]=useState("");
   const [clientScrollTarget,setClientScrollTarget]=useState("");
@@ -159,7 +169,29 @@ export default function Internal() {
     } finally { setBusy(false);
     }
   }
+  async function saveProgress(next:WorkspaceState){
+    if(!report)return;
+    if(report.status==="final"){setFinalStage(next.stage);return;}
+    if(draftDirty)await saveDraft(report);
+    const saved=await request("reviews/"+report.id+"/workspace",next,"PATCH");
+    show(old=>old&&old.id===report.id?{...old,workspace:saved}:old);
+  }
+  async function savePrefs(t:Template){const r=await request("workspace/templates",t,"PUT");setPrefs(old=>({...old,templates:r.templates}));}
+  async function deletePrefs(name:string){const res=await fetch("/api/workspace/templates?"+new URLSearchParams({name}),{method:"DELETE",headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error"});if(!res.ok)throw Error("Could not remove template");const r=await res.json();setPrefs(old=>({...old,templates:r.templates}));}
+  async function publishDefaults(t:Template){const r=await request("workspace/defaults",{analysis:t.analysis,report_sections:t.report_sections},"PUT");setPrefs(old=>({...old,defaults:r.defaults}));}
+  async function saveDraft(snapshot:Report){
+    const result=await request("reviews/"+snapshot.id,{version:snapshot.version,notes:snapshot.notes,next_review:snapshot.next_review||null,actions:snapshot.actions.filter(a=>a.task.trim()),final:false},"PUT");
+    show(old=>old&&old.id===snapshot.id?{...old,version:result.version}:old);
+    setDraftDirty(false);
+  }
+  useEffect(()=>{
+    if(!draftDirty||busy||!report||report.status!=="draft")return;
+    const timer=setTimeout(()=>void run(async()=>{try{await saveDraft(report)}catch(e){setDraftDirty(false);throw e}}),650);
+    return ()=>clearTimeout(timer);
+  },[draftDirty,busy,report]);
   async function load(cid: string) {
+    if(draftDirty&&report?.status==="draft")await saveDraft(report);
+    setFinalStage("Overview");setDraftDirty(false);
     select(cid);
     setNavTarget("");setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});
     setResolveIndex("");setResolveChoices([]);setResolveCode("");
@@ -175,7 +207,7 @@ export default function Internal() {
     else setClientScrollTarget("statement-upload");
   }
   async function refreshClients() {const data=await request("dashboard");setList(data.clients);setStaffRole(data.role);}
-  async function refresh(){await refreshClients();await refreshNav();}
+  async function refresh(){await refreshClients();setPrefs(await request("workspace/preferences"));await refreshNav();}
   async function refreshNav(){
     const status=await request("market/status");
     setNavSources(status.sources);setRefreshAllowed(status.can_refresh);
@@ -332,7 +364,7 @@ export default function Internal() {
                         variant="light"
                         key={r.id}
                         onClick={() =>
-                          run(async () => {setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});show(await request("reviews/" + r.id));})
+                          run(async () => {if(draftDirty&&report?.status==="draft")await saveDraft(report);setFinalStage("Overview");setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});show(await request("reviews/" + r.id));})
                         }
                       >
                         {r.created} · {r.status}
@@ -345,9 +377,15 @@ export default function Internal() {
             {report && (
               <Paper withBorder p="lg" id="client-portfolio">
                 <Stack>
-                  <Title order={2}>
-                    ₹{report.total} · {report.as_of}
-                  </Title>
+                  <Group justify="space-between"><Title order={2}>{list.find(c=>c.id===id)?.name??"Client"} · {rupees(report.total)}</Title><Text c="dimmed">Statement {report.as_of}</Text></Group>
+                  <WorkspaceNav state={{...w,stage:active}} change={next=>void run(()=>saveProgress(next))} readOnly={report.status==="final"} saving={draftDirty||busy}/>
+                  <InputException state={w} missing={[...(has("Performance & risk")&&!report.performance?["Historical performance requires validated NAV history"]:[]),...(has("Overlap & exposure")&&!report.exposure?["Disclosure data required for look-through exposure"]:[]),...(has("Health score")&&!report.health?["Health score requires policy and inputs"]:[])]}/>
+                  {active==="Analysis selection"&&<AnalysisChooser state={w} change={next=>void run(()=>saveProgress(next))} prefs={prefs} manager={manager} locked={report.status==="final"} saveTemplate={t=>void run(()=>savePrefs(t))} removeTemplate={name=>void run(()=>deletePrefs(name))} setDefaults={t=>void run(()=>publishDefaults(t))}/>}
+                  {active==="Alternatives"&&<Alert color="yellow">Replacement shortlist requires completed research and shortlist functionality. No alternatives are estimated.</Alert>}
+                  {active==="Rebalance model"&&<Alert color="yellow">Rebalancing scenario and cost estimates are not yet available in the authenticated workflow.</Alert>}
+                  {active==="Statement"&&<Group><Text>Validated statement · {report.positions.length} holdings</Text><Button variant="light" onClick={()=>setClientScrollTarget("statement-upload")}>Upload revised statement</Button></Group>}
+                  {(active==="Overview"||active==="Statement"||active==="Holdings")&&<>
+
                   <Text>
                     Mint risk profile · {report.profile || "Unavailable"}
                   </Text>
@@ -366,15 +404,15 @@ export default function Internal() {
                         ]),
                       }}
                     />
-                  </Table.ScrollContainer>
-                  {report.valuation&&<Stack gap="sm">
+                  </Table.ScrollContainer></>}
+                  {(active==="Holdings"||active==="Valuation & SIP")&&report.valuation&&<Stack gap="sm">
                     <Paper withBorder p="md"><Stack gap="sm">
                       <Title order={4}>Consolidated scheme exposure</Title>
                       <Text size="sm" c="dimmed">Original statement date {report.valuation.as_of} · Direct and Regular values combined for exposure</Text>
                       <Table.ScrollContainer minWidth={550}><Table data={{head:["Scheme","Current value","Weight","Plan allocation","Identity source"],body:report.valuation.scheme_groups.map(g=>[g.name,rupees(g.value),g.weight_pct+"%",Object.entries(g.plans).map(([k,v])=>k+" "+rupees(v)).join(" · "),g.identity])}}/></Table.ScrollContainer>
                       {report.valuation.indicative_valuation&&<Text size="sm">Indicative total {rupees(report.valuation.indicative_valuation.portfolio_value)} · {report.valuation.indicative_valuation.covered_positions}/{report.valuation.indicative_valuation.total_positions} holdings priced · {report.valuation.indicative_valuation.as_of}. {report.valuation.indicative_valuation.notice}</Text>}
                     </Stack></Paper>
-                    <Paper withBorder p="md"><Stack gap="sm">
+                    {active==="Valuation & SIP"&&enabled(w,["cashflows","valuation","xirr"])&&<Paper withBorder p="md"><Stack gap="sm">
                       <Title order={4}>Cash flow & gain reconciliation</Title>
                       <Text size="sm" c="dimmed">Reconciled transaction histories {report.valuation.ledger_coverage.reconciled}/{report.valuation.ledger_coverage.total} · Value covered {rupees(report.valuation.ledger_coverage.value)}</Text>
                       <SimpleGrid cols={{base:2,sm:3}}>{([
@@ -395,14 +433,14 @@ export default function Internal() {
                       </details>
                       {Object.keys(report.valuation.reported_charges).length>0&&<Text size="sm">Separately reported charges: {Object.entries(report.valuation.reported_charges).map(([k,v])=>k+" "+rupees(v)).join(" · ")}</Text>}
                       {report.valuation.external_flow_series&&<details><summary>External cash flows</summary><Table.ScrollContainer minWidth={280}><Table data={{head:["Date","Investor cash flow"],body:report.valuation.external_flow_series.map(x=>[x.date,rupees(x.amount)])}}/></Table.ScrollContainer></details>}
-                    </Stack></Paper>
-                    <Paper withBorder p="md"><Stack gap="sm"><Title order={4}>Recorded SIP contributions</Title>
+                    </Stack></Paper>}
+                    {active==="Valuation & SIP"&&w.analysis.includes("sip")&&<Paper withBorder p="md"><Stack gap="sm"><Title order={4}>Recorded SIP contributions</Title>
                       <Text>Total recorded {rupees(report.valuation.sip.total)} · {report.valuation.sip.coverage}</Text>
                       {report.valuation.sip.months.length>0&&<details><summary>Monthly history ({report.valuation.sip.months.length} months)</summary><Table.ScrollContainer minWidth={280}><Table data={{head:["Month","Recorded contribution"],body:report.valuation.sip.months.map(m=>[m.month,rupees(m.amount)])}}/></Table.ScrollContainer></details>}
                       {report.valuation.sip.months_without_recorded_sip.length>0&&<Text size="sm" c="dimmed">{report.valuation.sip.months_without_recorded_sip.length} months without recorded SIP between the first and last observed instalment.</Text>}
-                    </Stack></Paper>
+                    </Stack></Paper>}
                   </Stack>}
-                  {report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
+                  {(active==="Statement"||active==="Holdings")&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>Match holdings to scheme master</Title>
                     <SimpleGrid cols={{base:1,sm:3}}>
                       <NativeSelect label="Mutual fund batch" value={mfBatch} onChange={e=>setMfBatch(e.target.value)} data={[{label:"None",value:""},...allBatches.filter(b=>b.kind==="MF").map(b=>({label:"#"+b.id+" · "+b.min_date+" – "+b.max_date,value:String(b.id)}))]}/>
@@ -411,7 +449,7 @@ export default function Internal() {
                     </SimpleGrid>
                     <Button disabled={!mfBatch&&!sifBatch} onClick={()=>run(async()=>{const r=await request("reviews/"+report.id+"/market",{version:report.version,target:navTarget||report.as_of,batches:[mfBatch,sifBatch].filter(Boolean).map(Number)});show({...report,market:r.market,valuation:r.valuation,performance:undefined,exposure:undefined,health:undefined,version:r.version});setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});})}>Match and validate</Button>
                   </Stack></Paper>}
-                  {report.market&&<Paper p="md" withBorder><Stack gap="sm">
+                  {(active==="Statement"||active==="Holdings")&&report.market&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>NAV coverage · {report.market.matched}/{report.market.total_positions}</Title>
                     <Text size="sm">NAV date requested {report.market.target} · holdings as of {report.market.holding_date}</Text>
                     <Text size="sm" c="dimmed">{report.market.notice}</Text>
@@ -430,22 +468,22 @@ export default function Internal() {
                     </details>}
                     <Text size="sm" c="dimmed">Original statement values remain unchanged.</Text>
                   </Stack></Paper>}
-                  {report.market&&report.valuation&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
+                  {active==="Performance & risk"&&has(active)&&report.market&&report.valuation&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>Calculate historical scheme performance</Title>
                     <Text size="sm" c="dimmed">Uses validated historical AMFI batches. Choose an appropriate total-return benchmark per scheme (optional). Benchmark import is restricted to management.</Text>
                     {report.valuation.scheme_groups.map((g,i)=><NativeSelect key={i} label={g.name} value={benchmarkChoice[String(i)]??String(report.performance?.groups[i]?.benchmark?.id??"")} onChange={e=>setBenchmarkChoice(old=>({...old,[String(i)]:e.target.value}))} data={[{value:"",label:"No benchmark"},...benchmarkBatches.map(b=>({value:String(b.id),label:b.name+" · "+b.min_date+" – "+b.max_date+" (#"+b.id+")"}))]}/>)}
                     <Button onClick={()=>run(async()=>{const chosen=Object.fromEntries(report.valuation!.scheme_groups.map((_,i)=>[String(i),benchmarkChoice[String(i)]??String(report.performance?.groups[i]?.benchmark?.id??"")]).filter(([,v])=>v).map(([k,v])=>[k,Number(v)]));const r=await request("reviews/"+report.id+"/performance",{version:report.version,benchmarks:chosen});show({...report,performance:r.performance,health:undefined,version:r.version});})}>Calculate & save performance</Button>
                   </Stack></Paper>}
-                  {report.performance&&<PerformancePanel result={report.performance}/>}
-                  {report.market&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
+                  {active==="Performance & risk"&&has(active)&&report.performance&&<PerformancePanel result={report.performance} selection={w.analysis}/>}
+                  {active==="Overlap & exposure"&&has(active)&&report.market&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>Calculate portfolio overlap & exposure</Title>
                     <Text size="sm" c="dimmed">Single disclosure date on or within 45 days before the statement. Unmatched schemes and missing underlying fund disclosures remain visible as incomplete coverage.</Text>
                     <TextInput type="date" label="Common disclosure date" max={report.as_of} value={disclosureDate||report.exposure?.disclosure_date||disclosures.find(d=>d.day<=report.as_of)?.day||""} onChange={e=>{setDisclosureDate(e.target.value);setDisclosureChoices({})}}/>
                     {report.exposure?.disclosure_date===(disclosureDate||report.exposure?.disclosure_date)&&report.exposure?.groups.filter(g=>(g.choices?.length??0)>1).map(g=><NativeSelect key={g.index} label={"Resolve disclosure source · "+g.name} value={disclosureChoices[String(g.index)]??String(g.batch??"")} onChange={e=>setDisclosureChoices(old=>({...old,[String(g.index)]:e.target.value}))} data={[{value:"",label:"Unresolved"},...(g.choices??[]).map(b=>({value:String(b.id),label:"#"+b.id+" · "+b.source}))]}/>)}
                     <Button disabled={!(disclosureDate||report.exposure?.disclosure_date||disclosures.find(d=>d.day<=report.as_of)?.day)} onClick={()=>run(async()=>{const day=disclosureDate||report.exposure?.disclosure_date||disclosures.find(d=>d.day<=report.as_of)?.day;const choices=Object.fromEntries((report.exposure?.disclosure_date===day?(report.exposure?.groups??[]):[]).filter(g=>(g.choices?.length??0)>1).map(g=>[String(g.index),disclosureChoices[String(g.index)]??String(g.batch??"")]).filter(([,v])=>v).map(([k,v])=>[k,Number(v)]));const r=await request("reviews/"+report.id+"/exposure",{version:report.version,day,disclosures:choices});show({...report,exposure:r.exposure,health:undefined,version:r.version});})}>Calculate & save exposure</Button>
                   </Stack></Paper>}
-                  {report.exposure&&<ExposurePanel result={report.exposure}/>}
-                  {report.valuation&&report.status==="draft"&&<Paper p="md" withBorder key={report.id+"health"+(report.health?.policy.id??"")}><Stack gap="sm"><Title order={4}>Calculate portfolio health</Title>
+                  {active==="Overlap & exposure"&&has(active)&&report.exposure&&<ExposurePanel result={report.exposure} selection={w.analysis}/>}
+                  {active==="Health score"&&has(active)&&report.valuation&&report.status==="draft"&&<Paper p="md" withBorder key={report.id+"health"+(report.health?.policy.id??"")}><Stack gap="sm"><Title order={4}>Calculate portfolio health</Title>
                     <Text size="sm" c="dimmed">Select an approved rubric. Performance must use the statement date; exposure uses the common disclosure date. Document an agreed net-equity band if available; no risk profile is inferred from the statement.</Text>
                     <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{const lo=String(f.get("min")??""),hi=String(f.get("max")??""),source=String(f.get("basis")??"").trim();if((lo||hi||source)&&!(lo&&hi&&source.length>=5))throw Error("Complete both equity limits and documented basis, or leave all blank");const r=await request("reviews/"+report.id+"/health",{version:report.version,policy_id:Number(f.get("policy")),risk_target:lo&&hi?{min_equity_pct:Number(lo),max_equity_pct:Number(hi),source}:null});show({...report,health:r.health,version:r.version});})}}>
                     <Stack gap="xs"><NativeSelect name="policy" label="Approved scoring policy" defaultValue={String(report.health?.policy.id??healthPolicies[0]?.id??"")} required data={[{label:"Select policy",value:""},...healthPolicies.map(p=>({label:"#"+p.id+" · "+p.name+" · "+p.period,value:String(p.id)}))]}/>
@@ -453,18 +491,32 @@ export default function Internal() {
                     <TextInput name="basis" label="Documented agreement / mandate reference" maxLength={500} defaultValue={report.health?.risk_target?.source??""}/>
                     <Button type="submit" disabled={!healthPolicies.length}>Calculate & save diagnostic</Button></Stack></form>
                   </Stack></Paper>}
-                  {report.health&&<HealthPanel result={report.health}/>}
+                  {active==="Health score"&&has(active)&&report.health&&<HealthPanel result={report.health}/>}
 
 
-                  {report.status==="final"&&<><Button variant="light" onClick={()=>window.print()}>Print / save review PDF</Button><div id="employee-print"><Title order={2}>V6 Portfolio 360 · Portfolio review</Title><Text>{list.find(c=>c.id===id)?.name} · Statement date {report.as_of}</Text><Text>Total portfolio value: {rupees(report.total)}</Text><Title order={3} mt="md">Consolidated scheme holdings</Title><Table data={{head:["Scheme","Value","Weight"],body:report.valuation?.scheme_groups.map(g=>[g.name,rupees(g.value),g.weight_pct+"%"])??[]}}/><Title order={3} mt="md">Plan-level holdings</Title><Table data={{head:["Scheme","Plan","Value"],body:report.positions.map(p=>[p.scheme,p.plan+" "+p.option,rupees(p.value)])}}/><Title order={4} mt="md">RM notes</Title><Text style={{whiteSpace:"pre-wrap"}}>{report.notes}</Text><Text size="xs" mt="md">Mutual fund investments are subject to market risks, read all scheme related documents carefully.</Text></div></>}
-                  {report.status==="final"&&<Button variant="light" onClick={()=>void run(async()=>{const res=await fetch("/api/reviews/"+report.id+"/holdings.csv",{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error"});if(!res.ok)throw Error("Download unavailable");downloadFile(await res.blob(),"V6-holdings.csv","text/csv")})}>Download final holdings CSV</Button>}
-                  {report.status === "draft" ? (
+                  {active==="Report"&&<Stack><Title order={4}>Report preview</Title>
+                    {!w.report_sections.length&&<Alert color="yellow">Choose report sections in Analysis selection.</Alert>}
+                    <Paper withBorder p="lg" id={report.status==="final"?"employee-print":undefined} style={{display:"block"}}>
+                      <Title order={3}>V6 Portfolio 360 · {list.find(c=>c.id===id)?.name}</Title><Text size="sm">Statement date {report.as_of}</Text>
+                      {w.report_sections.includes("Summary")&&<Text fw={600}>Total portfolio value: {rupees(report.total)}</Text>}
+                      {w.report_sections.includes("Holdings")&&<><Title order={4} mt="md">Consolidated scheme holdings</Title><Table data={{head:["Scheme","Value","Weight"],body:report.valuation?.scheme_groups.map(g=>[g.name,rupees(g.value),g.weight_pct+"%"])??[]}}/><Title order={4} mt="md">Plan-level holdings</Title><Table data={{head:["Scheme","Plan","Value"],body:report.positions.map(p=>[p.scheme,p.plan+" "+p.option,rupees(p.value)])}}/></>}
+                      {w.report_sections.includes("Valuation")&&<><Title order={4} mt="md">Valuation</Title><Text>Statement value {rupees(report.total)} · Reported purchase value {rupees(report.purchase_value??report.valuation?.fifo_remaining_cost)} · Unrealised gain {rupees(report.gain??report.valuation?.unrealised_gain)}</Text></>}
+                      {w.report_sections.includes("Performance & risk")&&<Text mt="sm">Performance & risk: {report.performance?"Calculated in review; detailed report export pending.":"Not calculated."}</Text>}
+                      {w.report_sections.includes("Overlap & exposure")&&<Text mt="sm">Overlap & exposure: {report.exposure?"Coverage "+report.exposure.coverage_pct+"% · detailed report export pending.":"Not calculated."}</Text>}
+                      {w.report_sections.includes("Health score")&&<Text mt="sm">Health score: {report.health?"Diagnostic available in review; detailed report export pending.":"Not calculated."}</Text>}
+                      {w.report_sections.includes("Scenario")&&<Text mt="sm">Scenario: Not calculated.</Text>}
+                      <Text size="xs" mt="md">Mutual fund investments are subject to market risks, read all scheme related documents carefully.</Text>
+                    </Paper>
+                    {report.status==="final"&&<Button variant="light" disabled={!w.report_sections.length} onClick={()=>window.print()}>Print / save review PDF</Button>}
+                  </Stack>}
+                  {active==="Report"&&report.status==="final"&&<Button variant="light" onClick={()=>void run(async()=>{const res=await fetch("/api/reviews/"+report.id+"/holdings.csv",{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error"});if(!res.ok)throw Error("Download unavailable");downloadFile(await res.blob(),"V6-holdings.csv","text/csv")})}>Download final holdings CSV</Button>}
+                  {(active==="Report"||active==="Follow-up")&&(report.status === "draft" ? (
                     <>
                       <Textarea
                         label="Observations"
                         value={report.notes}
                         onChange={(e) =>
-                          show({ ...report, notes: e.target.value })
+                          {show({ ...report, notes: e.target.value });setDraftDirty(true)}
                         }
                       />
                       <TextInput
@@ -472,25 +524,26 @@ export default function Internal() {
                         label="Next review"
                         value={report.next_review || ""}
                         onChange={(e) =>
-                          show({ ...report, next_review: e.target.value })
+                          {show({ ...report, next_review: e.target.value });setDraftDirty(true)}
                         }
                       />
                       <Textarea
                         label="Actions, one per line"
                         value={report.actions.map((a) => a.task).join("\n")}
-                        onChange={(e) =>
+                        onChange={(e) => {setDraftDirty(true);
                           show({
                             ...report,
                             actions: e.target.value
                               .split("\n")
                               .map((task) => ({ task, status: "pending" })),
-                          })
+                          })}
                         }
                       />
                       <Group>
                         {[false, true].map((final) => (
                           <Button
                             key={String(final)}
+                            disabled={final&&(!w.report_sections.length||!report.next_review)}
                             onClick={() =>
                               run(async () => {
                                 const path = "reviews/" + report.id;
@@ -507,8 +560,9 @@ export default function Internal() {
                                   },
                                   "PUT",
                                 );
+                                setDraftDirty(false);
                                 await refresh();
-                                await load(id);
+                                const entries=await request("clients/"+id+"/history");setHistory(entries);
                                 setBenchmarkChoice({});setDisclosureDate("");setDisclosureChoices({});show(await request(path));
                               })
                             }
@@ -548,7 +602,7 @@ export default function Internal() {
                         />
                       ))}
                     </>
-                  )}
+                  ))}
                 </Stack>
               </Paper>
             )}

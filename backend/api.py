@@ -16,6 +16,7 @@ import valuation
 import performance
 import exposure
 import health
+import workspace
 
 app = FastAPI(title="V6 Portfolio 360", redoc_url=None)
 cipher = Fernet(os.environ["V6_KEY"])
@@ -59,6 +60,7 @@ with closing(sqlite3.connect(path)) as conn:
     conn.executescript(performance.SCHEMA)
     conn.executescript(exposure.SCHEMA)
     conn.executescript(health.SCHEMA)
+    conn.executescript(workspace.SCHEMA)
     conn.execute("INSERT OR IGNORE INTO staff VALUES (?,'Admin','HQ',1)", (admin,))
     conn.commit()
 
@@ -254,6 +256,60 @@ def dashboard(branch: str | None = None, ctx=Depends(session)):
     return dict(role=u["role"], clients=rows)
 
 
+def workspace_pref(db,owner,fallback):
+    row=db.execute("SELECT data FROM workspace_preferences WHERE owner=?",(owner,)).fetchone()
+    return read(row[0]) if row else fallback
+
+def save_workspace_pref(db,owner,data):
+    db.execute("INSERT INTO workspace_preferences(owner,data) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET data=excluded.data",(owner,seal(data)))
+
+@app.get("/workspace/preferences")
+def preferences(ctx=Depends(session)):
+    db,u=ctx
+    return {"templates":workspace_pref(db,u["email"],[]),"defaults":workspace_pref(db,"@defaults",workspace.defaults())}
+
+@app.put("/workspace/templates")
+def template_save(p:workspace.Template,ctx=Depends(session)):
+    db,u=ctx
+    items=workspace_pref(db,u["email"],[])
+    items=[t for t in items if t["name"]!=p.name]+[p.model_dump()]
+    check(len(items)<=30,422,"Maximum 30 saved templates")
+    save_workspace_pref(db,u["email"],items)
+    log(ctx,"workspace.template","personal")
+    return {"templates":items}
+
+@app.delete("/workspace/templates")
+def template_remove(name:str,ctx=Depends(session)):
+    db,u=ctx
+    items=[t for t in workspace_pref(db,u["email"],[]) if t["name"]!=name]
+    save_workspace_pref(db,u["email"],items)
+    log(ctx,"workspace.template.remove","personal")
+    return {"templates":items}
+
+@app.put("/workspace/defaults")
+def default_save(p:workspace.Selection,ctx=Depends(session)):
+    db,u=ctx
+    check(u["role"] in ("Admin","Management"))
+    save_workspace_pref(db,"@defaults",p.model_dump())
+    log(ctx,"workspace.defaults","management")
+    return {"defaults":p.model_dump()}
+
+@app.patch("/reviews/{rid}/workspace")
+def workspace_save(rid:str,p:workspace.Progress,ctx=Depends(session)):
+    row=review(ctx,rid)
+    check(row["status"]=="draft",409,"Final review is read-only")
+    data=read(row["data"])
+    previous=data.get("workspace") or workspace.fresh()
+    check(p.revision==previous["revision"],409,"Workspace changed on another device. Reopen the review.")
+    updated=p.model_dump()
+    updated["revision"]+=1
+    # The server, not an RM checkbox, determines whether an input changed.
+    updated["input_changed"]=previous["input_changed"]
+    data["workspace"]=updated
+    ctx[0].execute("UPDATE reviews SET data=? WHERE id=?",(seal(data),rid))
+    log(ctx,"workspace.save",rid)
+    return updated
+
 @app.post("/clients/{cid}/imports")
 def upload(
     cid: str,
@@ -274,7 +330,10 @@ def upload(
             "Cannot reconcile statement. Check layout, password, PAN, duplicates, units, values and dates.",
         )
     rid = secrets.token_hex(12)
-    data.update(source=source, notes="", actions=[])
+    previous=db.execute("SELECT data FROM reviews WHERE client=? ORDER BY rowid DESC LIMIT 1",(cid,)).fetchone()
+    prior=read(previous[0]).get("workspace") if previous else None
+    selection={k:prior[k] for k in ("analysis","report_sections")} if prior else workspace_pref(db,"@defaults",workspace.defaults())
+    data.update(source=source, notes="", actions=[],workspace=workspace.fresh(selection,changed=bool(previous)))
     try:
         data["valuation"]=valuation.compute(data)
     except (ValueError,ArithmeticError):
@@ -316,6 +375,7 @@ def report(rid: str, ctx=Depends(session)):
     # FIFO lots or write changes into their final snapshots.
     if "valuation" not in data:
         data["valuation"]=valuation.compute(data)
+    data.setdefault("workspace", workspace.fresh())
     return dict(id=rid,version=row["version"],status=row["status"],**data)
 
 

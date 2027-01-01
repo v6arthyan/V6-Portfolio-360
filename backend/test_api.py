@@ -89,8 +89,30 @@ class Flow(unittest.TestCase):
         self.assertIsNone(result["valuation"]["portfolio_xirr_pct"])
         self.assertEqual(upload(fixture).status_code, 409)
         url = "/reviews/" + result["id"]
+        # M01: persist exact workflow progress, selections and independent report inclusion.
+        ws=result["workspace"]
+        self.assertEqual(len(ws["analysis"]),19)
+        ws.update(stage="Performance & risk",visited=["Overview","Analysis selection","Performance & risk"],
+                  analysis=[v for v in ws["analysis"] if v!="overlap"],report_sections=["Summary","Holdings"])
+        self.assertEqual(client.patch(url+"/workspace",json=ws).status_code,200)
+        saved=client.get(url).json()["workspace"]
+        self.assertEqual(saved["stage"],"Performance & risk")
+        self.assertNotIn("overlap",saved["analysis"])
+        self.assertEqual(saved["report_sections"],["Summary","Holdings"])
+        self.assertEqual(client.patch(url+"/workspace",json=ws).status_code,409)
+        template={"name":"Standard review","analysis":saved["analysis"],"report_sections":saved["report_sections"]}
+        self.assertEqual(client.put("/workspace/templates",json=template).status_code,200)
+        self.assertEqual(client.get("/workspace/preferences").json()["templates"],[template])
+        self.assertEqual(client.put("/workspace/defaults",json=template).status_code,403)
+        self.assertEqual(client.put("/workspace/templates",json={**template,"analysis":["made-up"]}).status_code,422)
         login("b")
         self.assertEqual(client.get(url).status_code, 404)
+        self.assertEqual(client.patch(url+"/workspace",json=saved).status_code,404)
+        self.assertEqual(client.get("/workspace/preferences").json()["templates"],[])
+        login("admin")
+        self.assertEqual(client.put("/workspace/defaults",json={"analysis":["valuation"],"report_sections":["Summary"]}).status_code,200)
+        login("b")
+        self.assertEqual(client.get("/workspace/preferences").json()["defaults"]["analysis"],["valuation"])
         self.assertFalse(client.get("/dashboard").json()["clients"])
         self.assertEqual(client.get("/audit").status_code, 403)
         login("admin")
@@ -122,6 +144,7 @@ class Flow(unittest.TestCase):
             version=2, notes="reviewed", actions=[dict(task="Call")], final=True
         )
         self.assertEqual(client.put(url, json=edit).status_code, 200)
+        self.assertEqual(client.patch(url+"/workspace",json=saved).status_code,409)
         self.assertEqual(client.put(url, json=edit).status_code, 409)
         self.assertEqual(
             client.patch(url + "/actions/0?version=3&status=implemented").status_code,
@@ -132,6 +155,8 @@ class Flow(unittest.TestCase):
         # plan and option, with an audit reason and immutable batch.
         from test_mint_valuation import xlsx, data
         summary=client.post("/clients/"+cid+"/imports?source=Mint",files={"file":("snapshot.xlsx",xlsx(data))})
+        self.assertTrue(summary.json()["workspace"]["input_changed"])
+        self.assertNotIn("overlap",summary.json()["workspace"]["analysis"])
         self.assertEqual(summary.status_code,200)
         su="/reviews/"+summary.json()["id"]
         self.assertEqual(client.post(su+"/market",json={"version":1,"target":"2024-01-01","batches":[batch]}).status_code,200)
