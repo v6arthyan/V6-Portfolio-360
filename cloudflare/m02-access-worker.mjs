@@ -88,11 +88,27 @@ async function loadStaff(){
  }
 }
 async function loadAudit(){
- const entries=await call('audit');const table=document.createElement('table');const head=document.createElement('thead');
- head.innerHTML='<tr><th>Time (UTC)</th><th>Employee</th><th>Action</th><th>Target</th></tr>';table.append(head);
- const body=document.createElement('tbody');
- for(const e of entries){const tr=document.createElement('tr');for(const val of [e.at,e.actor,e.action,e.target]){const td=document.createElement('td');td.textContent=val;tr.append(td);}body.append(tr);}
- table.append(body);$('audit').replaceChildren(table);
+ const people=await call('staff');
+ const root=$('audit');const previous=$('audit-user')?.value||'';
+ const select=document.createElement('select');select.id='audit-user';select.setAttribute('aria-label','Select employee');
+ select.add(new Option('Select employee',''));
+ for(const email of new Set([current.email,...people.map(p=>p.email)]))select.add(new Option(email,email));
+ select.value=previous;
+ const label=document.createElement('label');label.textContent='Select employee: ';label.append(select);
+ const output=document.createElement('div');root.replaceChildren(label,output);
+ async function render(){
+  const email=select.value;output.replaceChildren();if(!email)return;
+  try{
+   const entries=await call('audit?employee='+encodeURIComponent(email));if(select.value!==email)return;
+   const table=document.createElement('table');const head=document.createElement('thead');
+   head.innerHTML='<tr><th>Time (IST)</th><th>Employee</th><th>Action</th><th>Target</th></tr>';table.append(head);
+   const body=document.createElement('tbody');
+   const labels={'login.success':'Signed in','login.pending':'Access requested','session.timeout':'Session expired','staff.deactivate':'Access revoked','portfolio.rate':'Portfolio rated'};
+   for(const e of entries){const tr=document.createElement('tr');const date=new Date(e.at.replace(' ','T')+'Z');const action=e.action.startsWith('staff.approve_or_update')?e.action.replace('staff.approve_or_update','Access granted or updated'):labels[e.action]||e.action.replaceAll('.',' ').replaceAll('_',' ');for(const val of [Number.isNaN(date.getTime())?e.at:date.toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),e.actor,action,e.target]){const td=document.createElement('td');td.textContent=val;tr.append(td);}body.append(tr);}
+   table.append(body);if(entries.length)output.replaceChildren(table);else output.textContent='No activity for this employee.';
+  }catch(e){if(select.value===email)output.textContent=e.message;}
+ }
+ select.addEventListener('change',render);await render();
 }
 $('logout').addEventListener('click',async()=>{try{await call('logout','POST',{});}finally{location.reload();}});
 setInterval(async()=>{
@@ -243,7 +259,8 @@ export default {
     return json(r.results.map(s=>({...s,active:!!s.active,permissions:JSON.parse(s.permissions||"[]")})),200,sessionHeaders);
    }
    if(path==="/api/audit"&&method==="GET"){
-    const r=await env.DB.prepare("SELECT actor,action,target,occurred_at AS at FROM audit ORDER BY id DESC LIMIT 150").all();
+    const employee=new URL(request.url).searchParams.get("employee");
+    const r=employee?await env.DB.prepare("SELECT actor,action,target,occurred_at AS at FROM audit WHERE actor=? OR (target=? AND action LIKE 'staff.%') ORDER BY id DESC LIMIT 150").bind(employee,employee).all():await env.DB.prepare("SELECT actor,action,target,occurred_at AS at FROM audit ORDER BY id DESC LIMIT 150").all();
     return json(r.results,200,sessionHeaders);
    }
    if(path.startsWith("/api/staff/")&&method==="PUT"){
