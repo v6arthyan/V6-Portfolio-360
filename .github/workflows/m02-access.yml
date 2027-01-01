@@ -1,0 +1,25 @@
+name: M02 access security checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/m02-access-worker.mjs"
+      - "cloudflare/m02-access.test.mjs"
+      - ".github/workflows/m02-access.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify worker module syntax
+        run: node --check cloudflare/m02-access-worker.mjs
+      - name: Run OAuth, access control and session regression tests
+        run: node --test cloudflare/m02-access.test.mjs
