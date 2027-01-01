@@ -49,16 +49,22 @@ export default function Workspace() {
 }
 function SampleWorkspace() {
   const accessPortal = process.env.NEXT_PUBLIC_V6_ACCESS_PORTAL;
+  const [isProtected, setIsProtected] = useState<boolean | null>(null);
   const [staffProfile, setStaffProfile] = useState<{ email: string; role: "Admin" | "Employee"; permissions: string[] } | null>(null);
   useEffect(() => {
-    if (!accessPortal || window.location.origin !== new URL(accessPortal).origin) return;
+    const protectedOrigin = !!accessPortal && window.location.origin === new URL(accessPortal).origin;
+    setIsProtected(protectedOrigin);
+    if (!protectedOrigin) return;
     let live = true;
     fetch("/api/me", { credentials: "same-origin", cache: "no-store" })
       .then(response => {
         if (!response.ok) throw new Error("Sign-in required");
         return response.json();
       })
-      .then(profile => { if (live) setStaffProfile(profile); })
+      .then(profile => { if (live) {
+        setStaffProfile(profile);
+        if (!profile.permissions.includes("view")) setView(profile.permissions.includes("research") ? "Research" : "Access");
+      } })
       .catch(() => { if (live) window.location.replace("/login"); });
     return () => { live = false; };
   }, [accessPortal]);
@@ -70,22 +76,17 @@ function SampleWorkspace() {
     events.forEach(event => window.addEventListener(event, markActivity, { passive: true }));
     const timer = window.setInterval(async () => {
       if (Date.now() - lastActivity >= 30 * 60 * 1000) {
-        window.location.replace("/login");
+        try { await fetch("/api/logout", {method:"POST",credentials:"same-origin",headers:{"X-V6-Request":"1"}}); } finally { window.location.replace("/login"); }
         return;
       }
-      if (Date.now() - lastActivity < 90 * 1000) {
-        try {
-          const response = await fetch("/api/heartbeat", {
-            method: "POST",
-            credentials: "same-origin",
-            cache: "no-store",
-            headers: { "X-V6-Request": "1" },
-          });
-          if (!response.ok) window.location.replace("/login");
-        } catch {
-          window.location.replace("/login");
-        }
-      }
+      try {
+        const active = Date.now() - lastActivity < 90 * 1000;
+        const response = await fetch(active ? "/api/heartbeat" : "/api/me", {
+          method: active ? "POST" : "GET",
+          credentials: "same-origin", cache:"no-store", headers: {"X-V6-Request":"1"},
+        });
+        if (!response.ok) window.location.replace("/login");
+      } catch { window.location.replace("/login"); }
     }, 60 * 1000);
     return () => {
       window.clearInterval(timer);
@@ -106,15 +107,18 @@ function SampleWorkspace() {
     [query, search] = useState(""),
     [id, pick] = useState(0);
   const [prefs,setPrefs]=useLocalStorage<Preferences>({key:"v6-m01-preferences",defaultValue:defaultPreferences});
-  const manager = !staffProfile || staffProfile.role === "Admin";
-  const canPreview = (right: string) => manager || staffProfile.permissions.includes(right);
+  const manager = isProtected === false || staffProfile?.role === "Admin";
+  const canPreview = (right: string) => manager || staffProfile?.permissions.includes(right) === true;
+  const reviewAllowed = canPreview("review");
+  const navigationRight: Record<string,string> = {"Dashboard":"view","Clients":"view","Review":"view","Upload statements":"upload","Downloads":"download","Follow-ups":"review","Market data":"research","Research":"research"};
+  const canNavigate = (v:string) => v === "Access" || (!!navigationRight[v] && canPreview(navigationRight[v]));
   const reviews=records.map(c=>{const old=savedReviews[c.id]??{...initial[0],date:c.date,parts:prefs.defaults.report_sections,workspace:freshWorkspace(prefs.defaults)}; return {...old,workspace:old.workspace??{...freshWorkspace(prefs.defaults),report_sections:old.parts}}});
   const step=Math.max(0,stepStages.indexOf(reviews[id]?.workspace.stage??"Overview"));
   const [editing,setEditing]=useState<number|null>(null),[name,setName]=useState("");
   const [format,setFormat]=useState<"xlsx"|"pdf">("xlsx"),[file,setFile]=useState<File|null>(null),[message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
-  const editClient=(c?:Client)=>{setEditing(c?.id??-1);setName(c?.name??"Demo Investor "+String(records.length+1).padStart(2,"0"))};
+  const editClient=(c?:Client)=>{if(!canPreview("edit"))return;setEditing(c?.id??-1);setName(c?.name??"Demo Investor "+String(records.length+1).padStart(2,"0"))};
   const saveClient=()=>{
-    if(!name.trim()||editing===null)return;
+    if(!canPreview("edit")||!name.trim()||editing===null)return;
     if(editing===-1){
       const c={...clients[0],id:records.length,name:name.trim()};
       setRecords(old=>[...old,c]);
@@ -123,8 +127,8 @@ function SampleWorkspace() {
   };
   const getBytes=()=>Uint8Array.from(atob(sampleFiles[format]),c=>c.charCodeAt(0));
   const sampleDownload=()=>downloadFile(getBytes().buffer as ArrayBuffer,"V6-fictitious-valuation."+format,format==="pdf"?"application/pdf":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  const exportClients=()=>downloadCsv([["Fictional client","Value (INR)","Review date","Status"],...list.map(c=>[c.name,c.value*100000,reviews[c.id].date,reviews[c.id].status])],"V6-sample-clients.csv");
-  const exportHoldings=(c:Client)=>downloadCsv([["Scheme","Plan","Option","NAV date","Units","NAV","Sample value (INR)"],...schemes.map((s,i)=>[s.name,s.plan,s.option,s.day,c.holdings[i].units,s.nav,c.holdings[i].value])],"V6-sample-holdings-"+c.id+".csv");
+  const exportClients=()=>canPreview("download") && downloadCsv([["Fictional client","Value (INR)","Review date","Status"],...list.map(c=>[c.name,c.value*100000,reviews[c.id].date,reviews[c.id].status])],"V6-sample-clients.csv");
+  const exportHoldings=(c:Client)=>canPreview("download") && downloadCsv([["Scheme","Plan","Option","NAV date","Units","NAV","Sample value (INR)"],...schemes.map((s,i)=>[s.name,s.plan,s.option,s.day,c.holdings[i].units,s.nav,c.holdings[i].value])],"V6-sample-holdings-"+c.id+".csv");
 
   const list = records;
 
@@ -134,8 +138,7 @@ function SampleWorkspace() {
       reviews[c.id].status !== "Final" && reviews[c.id].date <= "2026-12-30",
   );
   const nav = [
-    "Dashboard",
-    "Clients",
+    ...(canPreview("view") ? ["Dashboard","Clients"] : []),
     ...(canPreview("upload") ? ["Upload statements"] : []),
     ...(canPreview("download") ? ["Downloads"] : []),
     ...(canPreview("review") ? ["Follow-ups"] : []),
@@ -143,21 +146,23 @@ function SampleWorkspace() {
     "Access",
   ];
   const go = (v: string) => {
+    if(!canNavigate(v))return;
     setView(v);
     search("");
     window.scrollTo(0, 0);
   };
   const open = (i: number, s?: number) => {
+    if(!canPreview("view"))return;
     pick(i);
-    if(s!==undefined&&reviews[i].status!=="Final")patch(i,{workspace:visit(reviews[i].workspace,stepStages[s])});
+    if(s!==undefined&&reviewAllowed&&reviews[i].status!=="Final")patch(i,{workspace:visit(reviews[i].workspace,stepStages[s])});
     else if(s!==undefined) setFinalStage(stepStages[s]);
     else setFinalStage(reviews[i].workspace.stage);
     go("Review");
   };
   const [finalStage,setFinalStage]=useState<Stage>("Overview");
-  const move=(s:number)=>{if(reviews[id].status==="Final")setFinalStage(stepStages[s]);else patch(id,{workspace:visit(reviews[id].workspace,stepStages[s])})};
-  const patch = (i: number, p: Partial<Review>) =>
-    setReviews((old) => records.map((c, j) => j === i ? {...(old[j]??reviews[j]),...p} : old[j]??reviews[j]));
+  const move=(s:number)=>{if(!reviewAllowed||reviews[id].status==="Final")setFinalStage(stepStages[s]);else patch(id,{workspace:visit(reviews[id].workspace,stepStages[s])})};
+  const patch = (i: number, p: Partial<Review>, right="review") =>
+    canPreview(right) && setReviews((old) => records.map((c, j) => j === i ? {...(old[j]??reviews[j]),...p} : old[j]??reviews[j]));
   const filtered = list
     .filter((c) => c.name.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => reviews[a.id].date.localeCompare(reviews[b.id].date));
@@ -194,7 +199,7 @@ function SampleWorkspace() {
               >
                 {r.status==="Draft"?"Resume →":"Open →"}
               </Button>,
-              ...(view==="Clients"?[<Group key="actions" gap={4} wrap="nowrap"><Button size="xs" variant="light" leftSection={<Pencil size={13}/>} onClick={()=>editClient(c)}>Edit</Button><Button size="xs" variant="light" onClick={()=>{pick(c.id);setFile(null);setMessage("");go("Upload statements")}}>Upload</Button><Button size="xs" variant="light" onClick={()=>exportHoldings(c)}>CSV</Button></Group>]:[]),
+              ...(view==="Clients"?[<Group key="actions" gap={4} wrap="nowrap">{canPreview("edit")&&<Button size="xs" variant="light" leftSection={<Pencil size={13}/>} onClick={()=>editClient(c)}>Edit</Button>}{canPreview("upload")&&<Button size="xs" variant="light" onClick={()=>{pick(c.id);setFile(null);setMessage("");go("Upload statements")}}>Upload</Button>}{canPreview("download")&&<Button size="xs" variant="light" onClick={()=>exportHoldings(c)}>CSV</Button>}</Group>]:[]),
             ];
           })}
         />
@@ -202,6 +207,8 @@ function SampleWorkspace() {
       </Stack>
     </Paper>
   );
+  if (isProtected === null || (isProtected && !staffProfile)) return <Container py="xl"><Text>Checking workspace access…</Text></Container>;
+  if (!canNavigate(view)) return <Container py="xl"><Text>Portfolio access not granted.</Text><Button component="a" href={accessPortal || "/"}>Account access</Button></Container>;
   return (
     <Box bg="#f3f6fa" mih="100vh" pb="xl">
       <style>
@@ -263,7 +270,7 @@ function SampleWorkspace() {
 
                   : view}
               </Title>
-              <Text size="xs" c="dimmed" mt={4}>Fictional-data preview only · NAV reference 29 Dec 2026 · No real client uploads · Staff permissions are enforced by the secure access portal, not this training preview.</Text>
+              <Text size="xs" c="dimmed" mt={4}>Fictional-data preview only · NAV reference 29 Dec 2026 · No real client uploads · Portfolio actions follow your assigned permissions.</Text>
             </Box>
             <Group>
 
@@ -272,7 +279,7 @@ function SampleWorkspace() {
                   color="orange.7"
                   leftSection={<Plus size={18} />}
                   disabled={!list.length}
-                  onClick={() => {pick(list[0].id);setFile(null);setMessage("");go("Upload statements")}}
+                  onClick={() => {if(canPreview("upload")){pick(list[0].id);setFile(null);setMessage("");go("Upload statements")}else open(list[0].id)}}
                 >
                   New review
                 </Button>
@@ -282,8 +289,8 @@ function SampleWorkspace() {
           {(view==="Dashboard"||view==="Clients")&&<Paper withBorder p="md"><Group>
             {canPreview("edit") && <Button color="orange.7" leftSection={<Plus size={18}/>} onClick={()=>editClient()}>Add client</Button>}
             <Button variant="light" leftSection={<Users size={18}/>} onClick={()=>go("Clients")}>Manage clients</Button>
-            <Button variant="light" leftSection={<Upload size={18}/>} disabled={!list.length} onClick={()=>{pick(list[0].id);setFile(null);setMessage("");go("Upload statements")}}>Upload statement</Button>
-            <Button variant="light" leftSection={<Download size={18}/>} onClick={()=>go("Downloads")}>Download reports</Button>
+            {canPreview("upload")&&<Button variant="light" leftSection={<Upload size={18}/>} disabled={!list.length} onClick={()=>{pick(list[0].id);setFile(null);setMessage("");go("Upload statements")}}>Upload statement</Button>}
+            {canPreview("download")&&<Button variant="light" leftSection={<Download size={18}/>} onClick={()=>go("Downloads")}>Download reports</Button>}
           </Group></Paper>}
           <Modal opened={editing!==null} onClose={()=>setEditing(null)} title={editing===-1?"Add sample client":"Edit sample client"}>
             <Stack><Alert color="blue">Use fictional names only. Sample records stay in this browser.{editing===-1?" A training portfolio is assigned automatically.":""}</Alert>
@@ -300,13 +307,13 @@ function SampleWorkspace() {
             <FileInput label="Choose the downloaded training file" accept={format==="xlsx"?".xlsx":".pdf"} value={file} onChange={f=>{setFile(f);setMessage("")}} clearable/>
             {message&&<Alert color="red">{message}</Alert>}
             <Button loading={uploading} disabled={!file||!list.some(c=>c.id===id)} onClick={async()=>{
-              if(!file)return;
+              if(!file||!canPreview("upload"))return;
               setUploading(true);
               try{const expected=getBytes();if(file.size!==expected.length)throw Error("Only the supplied training file is accepted.");
               const actual=new Uint8Array(await file.arrayBuffer());
               if(!actual.every((b,i)=>b===expected[i]))throw Error("Only the supplied training file is accepted.");
               setRecords(old=>old.map(c=>c.id===id?{...clients[0],id:c.id,name:c.name,date:c.date}:c));
-              patch(id,{...initial[0],date:reviews[id].date,source:format==="xlsx"?sources[1]:sources[2],status:"Draft",parts:reviews[id].workspace.report_sections,workspace:replaceStatement(reviews[id].workspace)});setFile(null);pick(id);go("Review");
+              patch(id,{...initial[0],date:reviews[id].date,source:format==="xlsx"?sources[1]:sources[2],status:"Draft",parts:reviews[id].workspace.report_sections,workspace:replaceStatement(reviews[id].workspace)},"upload");setFile(null);pick(id);go("Review");
               }catch(e){setMessage(e instanceof Error?e.message:"Unable to validate training file");}finally{setUploading(false);}
             }}>Validate training file & open review</Button>
           </Stack></Paper>}
@@ -385,17 +392,21 @@ function SampleWorkspace() {
               />
               <ReviewPanel
                 client={records[id]}
-                step={reviews[id].status==="Final"?Math.max(0,stepStages.indexOf(finalStage)):step}
+                step={!reviewAllowed||reviews[id].status==="Final"?Math.max(0,stepStages.indexOf(finalStage)):step}
                 move={move}
                 prefs={prefs}
                 manager={manager}
-                saveTemplate={t=>setPrefs(old=>({...old,templates:[...old.templates.filter(x=>x.name!==t.name),t]}))}
-                removeTemplate={name=>setPrefs(old=>({...old,templates:old.templates.filter(x=>x.name!==name)}))}
-                setDefaults={t=>setPrefs(old=>({...old,defaults:{analysis:t.analysis,report_sections:t.report_sections}}))}
-                chooseUpload={()=>{setFile(null);setMessage("");go("Upload statements")}}
+                readOnly={!reviewAllowed}
+                canUpload={canPreview("upload")}
+                canDownload={canPreview("download")}
+                saveTemplate={t=>reviewAllowed&&setPrefs(old=>({...old,templates:[...old.templates.filter(x=>x.name!==t.name),t]}))}
+                removeTemplate={name=>reviewAllowed&&setPrefs(old=>({...old,templates:old.templates.filter(x=>x.name!==name)}))}
+                setDefaults={t=>manager&&setPrefs(old=>({...old,defaults:{analysis:t.analysis,report_sections:t.report_sections}}))}
+                chooseUpload={()=>{if(!canPreview("upload"))return;setFile(null);setMessage("");go("Upload statements")}}
                 review={reviews[id]}
                 update={(p) => patch(id, p)}
                 finish={() => {
+                  if(!reviewAllowed)return;
                   patch(id, {
                     status: "Final",
                     date: reviews[id].date,
@@ -445,8 +456,9 @@ function SampleWorkspace() {
                       aria-label={f}
                       data={["Not reviewed", "Approved", "Watchlist", "Restricted"]}
                       value={ratings[i]}
+                      disabled={!canPreview("rate")}
                       onChange={(e) =>
-                        setRatings(
+                        canPreview("rate") && setRatings(
                           ratings.map((r, j) => (i === j ? e.target.value : r)),
                         )
                       }
