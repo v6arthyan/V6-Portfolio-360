@@ -162,17 +162,7 @@ async function serveDashboard(request,env,who){
  responseHeaders.set("X-Frame-Options","DENY");
  responseHeaders.set("X-Content-Type-Options","nosniff");
  responseHeaders.set("Vary","Cookie");
- if(result.headers.get("Content-Type")?.includes("text/html")){
-  const size=Number(result.headers.get("Content-Length")||0);
-  if(size>1048576)return problem(502,"Unexpected dashboard response");
-  const html=await result.text();
-  if(html.length>1048576)return problem(502,"Unexpected dashboard response");
-  const bar = '<aside style="position:relative;z-index:9999;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#142d51;color:white;padding:9px 22px;border-bottom:3px solid #f47f20;font:13px system-ui,sans-serif"><span><strong>V6 Portfolio 360</strong> · SAMPLE-DATA PREVIEW · No real investor records</span><a href="/admin" style="color:white;text-decoration:underline">Staff access &amp; sign out</a></aside><script src="/access-heartbeat.js" defer></script>';
-  responseHeaders.delete("Content-Length");
-  responseHeaders.delete("Content-Encoding");
-  responseHeaders.delete("ETag");
-  return new Response(html.replace(/<body([^>]*)>/i, "<body$1>"+bar),{status:result.status,headers:responseHeaders});
- }
+ responseHeaders.set("X-Robots-Tag","noindex, nofollow");
  return new Response(result.body,{status:result.status,headers:responseHeaders});
 }
 export default {
