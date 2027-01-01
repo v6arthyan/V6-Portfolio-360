@@ -34,7 +34,7 @@ class Flow(unittest.TestCase):
                 client.get(
                     "/dashboard", headers={"Authorization": "Bearer sample"}
                 ).status_code,
-                403,
+                401,
             )
 
     def test_returns(self):
@@ -45,29 +45,30 @@ class Flow(unittest.TestCase):
 
     def test_flow(self):
         def login(name):
-            api.app.dependency_overrides[api.identity] = lambda: name + "@example.test"
-
-        self.addCleanup(api.app.dependency_overrides.clear)
+            with patch("api.verify_oauth2_token",return_value=dict(hd="example.test",email_verified=True,email=name+"@example.test")):
+                response=client.post("/login",headers={"Authorization":"Bearer "+secrets.token_hex(20)})
+                client.headers["Authorization"]="Bearer "+response.json()["token"]
+        self.addCleanup(client.headers.pop,"Authorization")
         login("admin")
         for name in ["a", "b"]:
             self.assertEqual(
                 client.put(
                     "/staff",
                     json=dict(
-                        email=name + "@example.test", branch="Lucknow", role="RM"
+                        email=name + "@example.test", permissions=list(api.RIGHTS) if name=="a" else []
                     ),
                 ).status_code,
                 200,
             )
         login("a")
-        body = dict(pan="ABCDE1234F", name="Sample Client", rm="a@example.test")
+        body = dict(pan="ABCDE1234F", name="Sample Client")
         cid = client.post("/clients", json=body).json()["id"]
         self.assertEqual(client.post("/clients", json=body).status_code, 409)
         self.assertEqual(client.patch("/clients/"+cid,json={"name":"Updated sample"}).status_code,200)
         self.assertEqual(client.get("/dashboard").json()["clients"][0]["name"],"Updated sample")
-        self.assertEqual(client.patch("/clients/"+cid,json={"name":"No transfer","rm":"b@example.test"}).status_code,403)
+        self.assertEqual(client.patch("/clients/"+cid,json={"name":"No transfer","rm":"b@example.test"}).status_code,422)
         login("b")
-        self.assertEqual(client.patch("/clients/"+cid,json={"name":"Unauthorized"}).status_code,404)
+        self.assertEqual(client.patch("/clients/"+cid,json={"name":"Unauthorized"}).status_code,403)
         login("a")
 
 
@@ -106,14 +107,14 @@ class Flow(unittest.TestCase):
         self.assertEqual(client.put("/workspace/defaults",json=template).status_code,403)
         self.assertEqual(client.put("/workspace/templates",json={**template,"analysis":["made-up"]}).status_code,422)
         login("b")
-        self.assertEqual(client.get(url).status_code, 404)
-        self.assertEqual(client.patch(url+"/workspace",json=saved).status_code,404)
+        self.assertEqual(client.get(url).status_code,403)
+        self.assertEqual(client.patch(url+"/workspace",json=saved).status_code,403)
         self.assertEqual(client.get("/workspace/preferences").json()["templates"],[])
         login("admin")
         self.assertEqual(client.put("/workspace/defaults",json={"analysis":["valuation"],"report_sections":["Summary"]}).status_code,200)
         login("b")
         self.assertEqual(client.get("/workspace/preferences").json()["defaults"]["analysis"],["valuation"])
-        self.assertFalse(client.get("/dashboard").json()["clients"])
+        self.assertEqual(client.get("/dashboard").status_code,403)
         self.assertEqual(client.get("/audit").status_code, 403)
         login("admin")
         from test_market import feed
@@ -129,7 +130,7 @@ class Flow(unittest.TestCase):
         batch=a.json()["batch"]
         self.assertTrue(client.get("/market/search",params={"batch":batch,"q":"Demo Fund"}).json())
         login("b")
-        self.assertEqual(client.post(url+"/market",json={"version":1,"target":"2024-01-01","batches":[batch]}).status_code,404)
+        self.assertEqual(client.post(url+"/market",json={"version":1,"target":"2024-01-01","batches":[batch]}).status_code,403)
         login("a")
         self.assertEqual(client.post("/market/history?kind=SIF",files={"file":("nav.txt",feed())}).status_code,403)
         a=client.post(url+"/market",json={"version":1,"target":"2024-01-01","batches":[batch]})
@@ -173,7 +174,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(br.status_code,200)
         bid=br.json()["batch"]
         login("b")
-        self.assertEqual(client.post(su+"/performance",json={"version":3}).status_code,404)
+        self.assertEqual(client.post(su+"/performance",json={"version":3}).status_code,403)
         login("a")
         self.assertEqual(client.post("/performance/benchmarks",data=params,files={"file":("tri.csv",raw)}).status_code,403)
         self.assertEqual(client.post(su+"/performance",json={"version":99}).status_code,409)
@@ -194,7 +195,7 @@ class Flow(unittest.TestCase):
         dr=client.post("/exposure/disclosures",data=params,files={"file":("disclosure.csv",disclosure)})
         self.assertEqual(dr.status_code,200)
         login("b")
-        self.assertEqual(client.post(su+"/exposure",json={"version":5,"day":"2024-01-01"}).status_code,404)
+        self.assertEqual(client.post(su+"/exposure",json={"version":5,"day":"2024-01-01"}).status_code,403)
         login("a")
         self.assertEqual(client.post(su+"/exposure",json={"version":999,"day":"2024-01-01"}).status_code,409)
         self.assertEqual(client.post(su+"/exposure",json={"version":5,"day":"2024-01-02"}).status_code,422)
@@ -228,7 +229,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(policy.status_code,200)
         pid=policy.json()["id"]
         login("b")
-        self.assertEqual(client.post(su+"/health",json={"version":9,"policy_id":pid}).status_code,404)
+        self.assertEqual(client.post(su+"/health",json={"version":9,"policy_id":pid}).status_code,403)
         login("a")
         self.assertEqual(client.post(su+"/health",json={"version":999,"policy_id":pid}).status_code,409)
         result=client.post(su+"/health",json={"version":9,"policy_id":pid})
@@ -241,3 +242,34 @@ class Flow(unittest.TestCase):
         self.assertNotIn("health",client.get(su).json())
         login("a")
         self.assertNotIn(b"ABCDE1234F", Path(api.path).read_bytes())
+
+    def test_session_controls(self):
+        def exchange(email, domain="example.test"):
+            with patch("api.verify_oauth2_token",return_value=dict(hd=domain,email_verified=True,email=email)):
+                return client.post("/login",headers={"Authorization":"Bearer "+secrets.token_hex(24)})
+        def auth(email):
+            return {"Authorization":"Bearer "+exchange(email).json()["token"]}
+        email="pending@example.test"
+        self.assertEqual(exchange(email,"other.test").status_code,403)
+        self.assertEqual(exchange(email).status_code,403)
+        root=auth(api.admin)
+        self.assertIn(email,[r["email"] for r in client.get("/staff",headers=root).json()])
+        body=dict(email=email,permissions=["view"])
+        self.assertEqual(client.put("/staff",headers=root,json=body).status_code,200)
+        h=auth(email)
+        self.assertEqual(client.get("/dashboard",headers=h).status_code,200)
+        self.assertEqual(client.get("/audit",headers=h).status_code,403)
+        self.assertEqual(client.post("/clients/export",headers=h,json={}).status_code,403)
+        self.assertEqual(client.put("/staff",headers=h,json=body).status_code,403)
+        with api.sqlite3.connect(api.path) as db:
+            db.execute("UPDATE sessions SET touched=touched-1800 WHERE email=?",(email,))
+        self.assertEqual(client.get("/me",headers=h).status_code,401)
+        h=auth(email)
+        self.assertEqual(client.post("/logout",headers=h).status_code,200)
+        self.assertEqual(client.get("/me",headers=h).status_code,401)
+        h=auth(email)
+        self.assertEqual(client.put("/staff",headers=root,json=dict(body,active=False)).status_code,200)
+        self.assertEqual(client.get("/me",headers=h).status_code,401)
+        self.assertEqual(exchange(email).status_code,403)
+        events={e["action"] for e in client.get("/audit",headers=root).json()}
+        self.assertTrue({"timeout","logout","login","login.denied","denied"} <= events)

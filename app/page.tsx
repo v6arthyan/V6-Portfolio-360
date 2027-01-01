@@ -57,36 +57,32 @@ function SampleWorkspace() {
     key: "v6-demo-ratings-m06",
     defaultValue: funds.map(() => "Not reviewed"),
   });
-  const [role, setRole] = useState("Super Admin"),
-    [branch, setBranch] = useState("All branches"),
-    [view, setView] = useState("Dashboard"),
+  const [view, setView] = useState("Dashboard"),
+
     [query, search] = useState(""),
     [id, pick] = useState(0);
   const [prefs,setPrefs]=useLocalStorage<Preferences>({key:"v6-m01-preferences",defaultValue:defaultPreferences});
-  const manager = role !== "RM";
+  const manager = true;
   const reviews=records.map(c=>{const old=savedReviews[c.id]??{...initial[0],date:c.date,parts:prefs.defaults.report_sections,workspace:freshWorkspace(prefs.defaults)}; return {...old,workspace:old.workspace??{...freshWorkspace(prefs.defaults),report_sections:old.parts}}});
   const step=Math.max(0,stepStages.indexOf(reviews[id]?.workspace.stage??"Overview"));
-  const [editing,setEditing]=useState<number|null>(null),[name,setName]=useState(""),[rm,setRm]=useState("RM 01"),[office,setOffice]=useState("Lucknow");
+  const [editing,setEditing]=useState<number|null>(null),[name,setName]=useState("");
   const [format,setFormat]=useState<"xlsx"|"pdf">("xlsx"),[file,setFile]=useState<File|null>(null),[message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
-  const editClient=(c?:Client)=>{setEditing(c?.id??-1);setName(c?.name??"Demo Investor "+String(records.length+1).padStart(2,"0"));setRm(c?.rm??"RM 01");setOffice(c?.branch??"Lucknow")};
+  const editClient=(c?:Client)=>{setEditing(c?.id??-1);setName(c?.name??"Demo Investor "+String(records.length+1).padStart(2,"0"))};
   const saveClient=()=>{
     if(!name.trim()||editing===null)return;
     if(editing===-1){
-      const c={...clients[0],id:records.length,name:name.trim(),rm:manager?rm:"RM 01",branch:manager?office:"Lucknow"};
+      const c={...clients[0],id:records.length,name:name.trim()};
       setRecords(old=>[...old,c]);
-    }else setRecords(old=>old.map(c=>c.id===editing?{...c,name:name.trim(),rm:manager?rm:c.rm,branch:manager?office:c.branch}:c));
+    }else setRecords(old=>old.map(c=>c.id===editing?{...c,name:name.trim()}:c));
     setEditing(null);
   };
   const getBytes=()=>Uint8Array.from(atob(sampleFiles[format]),c=>c.charCodeAt(0));
   const sampleDownload=()=>downloadFile(getBytes().buffer as ArrayBuffer,"V6-fictitious-valuation."+format,format==="pdf"?"application/pdf":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  const exportClients=()=>downloadCsv([["Fictional client","RM","Branch","Value (INR)","Review date","Status"],...list.map(c=>[c.name,c.rm,c.branch,c.value*100000,reviews[c.id].date,reviews[c.id].status])],"V6-sample-clients.csv");
+  const exportClients=()=>downloadCsv([["Fictional client","Value (INR)","Review date","Status"],...list.map(c=>[c.name,c.value*100000,reviews[c.id].date,reviews[c.id].status])],"V6-sample-clients.csv");
   const exportHoldings=(c:Client)=>downloadCsv([["Scheme","Plan","Option","NAV date","Units","NAV","Sample value (INR)"],...schemes.map((s,i)=>[s.name,s.plan,s.option,s.day,c.holdings[i].units,s.nav,c.holdings[i].value])],"V6-sample-holdings-"+c.id+".csv");
 
-  const list = records.filter((c) =>
-    manager
-      ? branch === "All branches" || branch === c.branch
-      : c.rm === "RM 01",
-  );
+  const list = records;
+
   const completed = list.filter((c) => reviews[c.id].status === "Final");
   const due = list.filter(
     (c) =>
@@ -100,7 +96,7 @@ function SampleWorkspace() {
     "Follow-ups",
     "Market data",
     ...(manager ? ["Research"] : []),
-    ...(role === "Super Admin" ? ["Access"] : []),
+    "Access",
   ];
   const go = (v: string) => {
     setView(v);
@@ -140,11 +136,7 @@ function SampleWorkspace() {
             return [
               <Box key={c.id}>
                 <UnstyledButton aria-label={"Open portfolio for "+c.name} onClick={()=>open(c.id)} style={{color:"#245b98",fontWeight:600,textDecoration:"underline",textUnderlineOffset:3}}>{c.name}</UnstyledButton>
-                {manager && (
-                  <Text size="xs" c="dimmed">
-                    {c.rm} · {c.branch}
-                  </Text>
-                )}
+
               </Box>,
               money(c.value),
               <Badge key="coverage" color="blue" variant="light">6 plans</Badge>,
@@ -201,16 +193,8 @@ function SampleWorkspace() {
                 </Button>
               ))}
             </Group>
-            <NativeSelect
-              aria-label="Sample role view"
-              data={["RM", "Management", "Super Admin"]}
-              value={role}
-              onChange={(e) => {
-                setRole(e.target.value);
-                setBranch("All branches");
-                go("Dashboard");
-              }}
-            />
+            <Text>Super Admin</Text>
+
           </Group>
         </Container>
       </Box>
@@ -224,22 +208,14 @@ function SampleWorkspace() {
               </Text>
               <Title order={1} c="#142e4f">
                 {view === "Dashboard"
-                  ? manager
-                    ? "Management overview"
-                    : "RM review workspace"
+                  ? "Portfolio overview"
+
                   : view}
               </Title>
               <Text size="xs" c="dimmed" mt={4}>Sample records only · NAV reference 29 Dec 2026 · Do not enter client information</Text>
             </Box>
             <Group>
-              {manager && view !== "Review" && (
-                <NativeSelect
-                  aria-label="Branch"
-                  data={["All branches", "Lucknow", "Gorakhpur"]}
-                  value={branch}
-                  onChange={(e) => setBranch(e.target.value)}
-                />
-              )}
+
               {view !== "Review" && (
                 <Button
                   color="orange.7"
@@ -261,7 +237,7 @@ function SampleWorkspace() {
           <Modal opened={editing!==null} onClose={()=>setEditing(null)} title={editing===-1?"Add sample client":"Edit sample client"}>
             <Stack><Alert color="blue">Use fictional names only. Sample records stay in this browser.{editing===-1?" A training portfolio is assigned automatically.":""}</Alert>
             <TextInput label="Fictional client name" value={name} onChange={e=>setName(e.currentTarget.value)} maxLength={80}/>
-            {manager&&<><NativeSelect label="Assigned RM" data={["RM 01","RM 02"]} value={rm} onChange={e=>setRm(e.currentTarget.value)}/><NativeSelect label="Branch" data={["Lucknow","Gorakhpur"]} value={office} onChange={e=>setOffice(e.currentTarget.value)}/></>}
+
             <Button disabled={!name.trim()} onClick={saveClient}>Save client</Button></Stack>
           </Modal>
           {view==="Upload statements"&&<Paper withBorder p="lg"><Stack>
@@ -278,7 +254,7 @@ function SampleWorkspace() {
               try{const expected=getBytes();if(file.size!==expected.length)throw Error("Only the supplied training file is accepted.");
               const actual=new Uint8Array(await file.arrayBuffer());
               if(!actual.every((b,i)=>b===expected[i]))throw Error("Only the supplied training file is accepted.");
-              setRecords(old=>old.map(c=>c.id===id?{...clients[0],id:c.id,name:c.name,rm:c.rm,branch:c.branch,date:c.date}:c));
+              setRecords(old=>old.map(c=>c.id===id?{...clients[0],id:c.id,name:c.name,date:c.date}:c));
               patch(id,{...initial[0],date:reviews[id].date,source:format==="xlsx"?sources[1]:sources[2],status:"Draft",parts:reviews[id].workspace.report_sections,workspace:replaceStatement(reviews[id].workspace)});setFile(null);pick(id);go("Review");
               }catch(e){setMessage(e instanceof Error?e.message:"Unable to validate training file");}finally{setUploading(false);}
             }}>Validate training file & open review</Button>
@@ -344,22 +320,7 @@ function SampleWorkspace() {
                   />
                 </Paper>
               </Box>
-              {manager && (
-                <Paper p="lg" withBorder>
-                  <Title order={3}>RM progress</Title>
-                  <GridTable
-                    head={["RM", "Clients", "Completed", "Due or overdue"]}
-                    body={Array.from(new Set(list.map((c) => c.rm))).map(
-                      (name) => [
-                        name,
-                        ...[list, completed, due].map(
-                          (arr) => arr.filter((c) => c.rm === name).length,
-                        ),
-                      ],
-                    )}
-                  />
-                </Paper>
-              )}
+
             </>
           )}
           {view === "Clients" && queue}
@@ -450,9 +411,8 @@ function SampleWorkspace() {
               <GridTable
                 head={["Employee", "Role", "Scope"]}
                 body={[
-                  ["RM 01", "RM", "Assigned clients"],
-                  ["RM 02", "RM", "Assigned clients"],
-                  ["Demo Manager", "Management", "All clients"],
+                  ["Sample employee", "Employee", "Individual permissions"],
+
                   ["Demo Admin", "Super Admin", "System settings"],
                 ]}
               />

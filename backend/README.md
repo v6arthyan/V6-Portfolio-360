@@ -18,8 +18,8 @@ Tests use temporary keys, synthetic records and mocked Google claims. No service
 - Set V6_DB to an absolute path on a private encrypted volume outside the checkout in a mode 0700 directory. Provision V6_KEY with Fernet.generate_key() and V6_INDEX_KEY with an independent secrets.token_hex(32). Keep both stable in a secret manager.
 - Run .venv/bin/uvicorn api:app --host 127.0.0.1 --port 8000 --no-access-log from backend. Reverse proxy /api/ to that listener stripping /api. Require TLS, Workspace access at ingress, a hard 10 MB request limit, timeouts and rate limits. Never log request bodies or authorization headers. Isolate document parsing with memory and CPU limits before using untrusted files.
 - Build Next from root with npm ci and npm run build, leaving GITHUB_PAGES unset. Serve / on the same restricted employee-only origin. The normal production root is the authenticated workspace; /internal is a legacy route. Sample mode is reserved for the GitHub Pages static export or explicit local development. Never deploy server secrets as NEXT_PUBLIC variables.
-- Authorise staff through PUT /staff with a verified Google ID token in the Authorization Bearer header. Example body {"email":"rm@example.test","role":"RM","branch":"Lucknow","active":true}. Roles are RM, Management and Admin (Super Admin). Use /api/openapi.json for contracts. Users must sign in again after token expiry.
-- Use / to register a synthetic client, upload a statement, check holdings, save notes, finalise and update actions. Only assigned RMs and management/admin can read a client. The review record retains the statement snapshot. Files and passwords are not stored in the database. Multipart temporary files require a private ephemeral filesystem.
+- Set V6_DOMAIN to vsix.co.in and V6_ADMIN to the designated primary Workspace email in the deployment environment. Back up the DB first. Legacy employees require fresh approval. POST /login exchanges a Google ID token once for an in-memory bearer session. The API expires sessions after 30 minutes of inactivity. Use Employee access to load requests, grant permissions and inspect the latest 500 events. Revocation invalidates all sessions. Archive hides client history without erasing the database. Legacy assignment columns remain unused for migration compatibility.
+- Use / to register a synthetic client, upload a statement, check holdings, save notes, finalise and update actions. Employees with view access can read all clients. The review record retains the statement snapshot. Files and passwords are not stored in the database. Multipart temporary files require a private ephemeral filesystem.
 
 ## Validation scope
 
@@ -181,7 +181,7 @@ are distinct from the investor's transaction-based XIRR.
 Draft review calculation saves source batch IDs and calculated output under
 method M07.1 with optimistic versioning and audit event. Re-matching changes
 invalidate the calculation, and finalised review snapshots cannot be
-recalculated. The private screen offers selectable columns for the RM. The
+recalculated. The private screen offers selectable columns for the employee. The
 public Pages preview has only a one-date verified NAV reference and intentionally
 shows unavailable historical analytics until authorised data is loaded in the
 private service. Benchmark mappings, market histories and real client files
@@ -246,7 +246,7 @@ references but no fabricated holdings or overlap figures.
 ## M09 — Portfolio health diagnostic
 
 Authenticated management/admin creates immutable internal scoring policy versions
-at `POST /health/policies`; RM users can read published versions but not create
+at `POST /health/policies`; employees can read published versions but not create
 them. No policy is automatically activated: example thresholds are editable
 development defaults, not investment recommendations, regulatory limits or
 industry standards. Approval is required to publish. Each enabled dimension

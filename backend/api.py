@@ -1,4 +1,6 @@
 import os, sqlite3, json, hmac, secrets, hashlib, io, csv
+import time
+from fastapi import Request as HttpRequest
 from datetime import date
 from typing import Literal
 from contextlib import closing
@@ -55,13 +57,18 @@ with closing(sqlite3.connect(path)) as conn:
  CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY,client TEXT REFERENCES clients(id),fingerprint TEXT,status TEXT,version INTEGER,data BLOB,created TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(client,fingerprint));
  CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY,actor TEXT,action TEXT,target TEXT,at TEXT DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE IF NOT EXISTS research(isin TEXT PRIMARY KEY,data BLOB);
+ CREATE TABLE IF NOT EXISTS grants(email TEXT PRIMARY KEY,permissions TEXT);
+ CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY,email TEXT,touched REAL);
+ CREATE TABLE IF NOT EXISTS exchanges(key TEXT PRIMARY KEY,expires REAL);
+ CREATE TABLE IF NOT EXISTS archived(id TEXT PRIMARY KEY);
  """)
     conn.executescript(market.SCHEMA)
     conn.executescript(performance.SCHEMA)
     conn.executescript(exposure.SCHEMA)
     conn.executescript(health.SCHEMA)
     conn.executescript(workspace.SCHEMA)
-    conn.execute("INSERT OR IGNORE INTO staff VALUES (?,'Admin','HQ',1)", (admin,))
+    conn.execute("UPDATE staff SET role='Employee',active=0,branch=NULL WHERE email<>? AND role!='Employee'",(admin,))
+    conn.execute("INSERT INTO staff VALUES (?,'Admin',NULL,1) ON CONFLICT(email) DO UPDATE SET role='Admin',active=1",(admin,))
     conn.commit()
 
 
@@ -84,7 +91,7 @@ def check(ok, status=403, msg="Forbidden"):
         raise HTTPException(status, msg)
 
 
-def identity(token=Depends(HTTPBearer())):
+def google_identity(token=Depends(HTTPBearer())):
     try:
         claims = verify_oauth2_token(token.credentials, Request(), audience)
     except Exception:
@@ -98,16 +105,84 @@ def identity(token=Depends(HTTPBearer())):
     return email
 
 
-def session(email=Depends(identity)):
+RIGHTS = {"view","edit","upload","review","download","research","rate","delete"}
+# Unlisted operations are administrator only.
+ACCESS = {
+    "dashboard":"view", "create":"edit", "edit_client":"view edit", "archive":"view delete",
+    "upload":"view upload", "history":"view", "report":"view",
+    "client_export":"view download", "export":"view download", "print_review":"view download",
+    "research":"research", "rate":"research rate", "market_master":"research",
+    "preferences":"", "template_save":"review", "template_remove":"review",
+    "market_status":"view", "market_batches":"view", "search_market":"view",
+    "benchmark_list":"view", "disclosures":"view", "health_policies":"view",
+    "me":"", "logout":"", "heartbeat":"",
+    **{k:"view review" for k in ("workspace_save","edit","follow","market_review",
+        "calculate_performance","calculate_exposure","calculate_health")}
+}
+
+
+@app.post("/login")
+def signin(email=Depends(google_identity), token=Depends(HTTPBearer())):
+    now=time.time()
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM exchanges WHERE expires<=?",(now,))
+        check(db.execute("INSERT OR IGNORE INTO exchanges VALUES(?,?)",(digest(token.credentials.encode()),now+7200)).rowcount,401,"Sign in again")
+        db.execute("INSERT OR IGNORE INTO staff VALUES(?,'Employee',NULL,0)",(email,))
+        allowed=db.execute("SELECT active FROM staff WHERE email=?",(email,)).fetchone()[0]
+        db.execute("INSERT INTO events(actor,action,target) VALUES(?,?,?)",(email,"login" if allowed else "login.denied","session"))
+        if not allowed:
+            return JSONResponse({"detail":"Super Admin approval required"},status_code=403)
+        secret=secrets.token_urlsafe(32)
+        db.execute("INSERT INTO sessions VALUES(?,?,?)",(digest(secret.encode()),email,now))
+        return {"token":secret}
+
+
+def identity(token=Depends(HTTPBearer())):
+    return digest(token.credentials.encode())
+
+
+def session(request: HttpRequest, key=Depends(identity)):
     with closing(sqlite3.connect(path, timeout=10, check_same_thread=False)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
-        user = db.execute(
-            "SELECT * FROM staff WHERE email=? AND active=1", (email,)
-        ).fetchone()
-        check(user)
-        yield db, user
+        now=time.time()
+        db.execute("INSERT INTO events(actor,action,target) SELECT email,'timeout','session' FROM sessions WHERE touched<=?",(now-1800,))
+        db.execute("DELETE FROM sessions WHERE touched<=?",(now-1800,))
+        user=db.execute("""SELECT s.*,g.permissions FROM sessions t JOIN staff s USING(email)
+            LEFT JOIN grants g USING(email) WHERE t.key=? AND s.active=1""",(key,)).fetchone()
+        if not user:
+            db.commit()
+            raise HTTPException(401,"Session expired")
+        request.state.key=key
+        action=request.scope["endpoint"].__name__
+        if user["role"]!="Admin":
+            required=ACCESS.get(action)
+            if required is None or not set(required.split()) <= set(json.loads(user["permissions"] or "[]")):
+                log((db,user),"denied",action)
+                db.commit()
+                raise HTTPException(403,"Permission required")
+        db.execute("UPDATE sessions SET touched=? WHERE key=?",(now,key))
+        yield db,user
+
+
+@app.get("/me")
+def me(ctx=Depends(session)):
+    u=ctx[1]
+    return dict(email=u["email"],role=u["role"],permissions=sorted(RIGHTS) if u["role"]=="Admin" else json.loads(u["permissions"] or "[]"))
+
+
+@app.post("/heartbeat")
+def heartbeat(ctx=Depends(session)):
+    return {"ok":True}
+
+
+@app.post("/logout")
+def logout(request:HttpRequest,ctx=Depends(session)):
+    ctx[0].execute("DELETE FROM sessions WHERE key=?",(request.state.key,))
+    log(ctx,"logout","session")
+    return {"ok":True}
 
 
 def log(ctx, action, target):
@@ -121,7 +196,7 @@ def log(ctx, action, target):
 def client(ctx, cid):
     db, u = ctx
     c = db.execute("SELECT * FROM clients WHERE id=?", (cid,)).fetchone()
-    check(c and (u["role"] != "RM" or c["rm"] == u["email"]), 404, "Client unavailable")
+    check(c and not db.execute("SELECT 1 FROM archived WHERE id=?",(cid,)).fetchone(),404,"Client unavailable")
     return c
 
 
@@ -134,8 +209,14 @@ def review(ctx, rid):
 
 class Staff(BaseModel):
     email: str = Field(pattern=r"^[a-z0-9._+-]+@[a-z0-9.-]+$")
-    role: Literal["Admin", "Management", "RM"]
-    branch: str = Field(min_length=1, max_length=80)
+    model_config = {"extra":"forbid"}
+    permissions: set[str]
+    def model_post_init(self, context):
+        if (self.permissions & {"edit","upload","review","download","delete"} and "view" not in self.permissions) or ("rate" in self.permissions and "research" not in self.permissions):
+            raise ValueError("Grant portfolio viewing or research access first")
+        if not self.permissions <= RIGHTS:
+            raise ValueError("Unknown permission")
+
     active: bool = True
 
 
@@ -148,40 +229,56 @@ def employee(s: Staff, ctx=Depends(session)):
         and s.email != u["email"]
         and s.email.endswith("@" + domain)
     )
-    db.execute(
-        "INSERT INTO staff VALUES(?,?,?,?) ON CONFLICT(email) DO UPDATE SET role=excluded.role,branch=excluded.branch,active=excluded.active",
-        (s.email, s.role, s.branch, s.active),
-    )
-    log(ctx, "staff.update", s.email)
+    db.execute("INSERT OR REPLACE INTO grants VALUES(?,?)",(s.email,json.dumps(sorted(s.permissions))))
+    db.execute("INSERT INTO staff VALUES(?, 'Employee', NULL, ?) ON CONFLICT(email) DO UPDATE SET role='Employee',active=excluded.active,branch=NULL",(s.email,s.active))
+    db.execute("DELETE FROM sessions WHERE email=?",(s.email,))
+    log(ctx, ("approve " if s.active else "deactivate ") + ",".join(sorted(s.permissions)), s.email)
     return s
+
+
+@app.get("/staff")
+def directory(ctx=Depends(session)):
+    return [dict(email=r[0],active=bool(r[1]),permissions=json.loads(r[2] or "[]"))
+            for r in ctx[0].execute("SELECT s.email,s.active,g.permissions FROM staff s LEFT JOIN grants g USING(email) WHERE s.email<>? ORDER BY s.active,s.email",(admin,))]
+
+
+@app.delete("/clients/{cid}")
+def archive(cid:str,ctx=Depends(session)):
+    client(ctx,cid)
+    ctx[0].execute("INSERT INTO archived VALUES(?)",(cid,))
+    log(ctx,"client.archive",cid)
+    return {"archived":True}
+
+
+@app.post("/reviews/{rid}/print")
+def print_review(rid:str,ctx=Depends(session)):
+    check(review(ctx,rid)["status"]=="final")
+    log(ctx,"report.print",rid)
+    return {"ok":True}
+
+
+@app.post("/clients/export")
+def client_export(ctx=Depends(session)):
+    log(ctx,"clients.export","all")
+    return dashboard(ctx)["clients"]
 
 
 class Investor(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     pan: str = Field(pattern=r"^[A-Z]{5}[0-9]{4}[A-Z]$")
-    rm: str
-
-
-def rm_exists(db, email):
-    check(
-        db.execute(
-            "SELECT 1 FROM staff WHERE role='RM' AND active=1 AND email=?", (email,)
-        ).fetchone(),
-        422,
-        "Inactive RM",
-    )
+    model_config = {"extra":"forbid"}
 
 
 @app.post("/clients", status_code=201)
 def create(c: Investor, ctx=Depends(session)):
     db, u = ctx
-    check(u["role"] != "RM" or c.rm == u["email"])
-    rm_exists(db, c.rm)
+
+
     cid = secrets.token_hex(12)
     try:
         db.execute(
             "INSERT INTO clients VALUES(?,?,?,?)",
-            (cid, digest(c.pan.encode()), c.rm, seal(c.model_dump())),
+            (cid, digest(c.pan.encode()), None, seal(c.model_dump())),
         )
     except sqlite3.IntegrityError:
         raise HTTPException(409, "Client already registered")
@@ -189,20 +286,9 @@ def create(c: Investor, ctx=Depends(session)):
     return {"id": cid}
 
 
-@app.put("/clients/{cid}/assignment")
-def assign(cid: str, rm: str, ctx=Depends(session)):
-    db, u = ctx
-    check(u["role"] != "RM")
-    client(ctx, cid)
-    rm_exists(db, rm)
-    db.execute("UPDATE clients SET rm=? WHERE id=?", (rm, cid))
-    log(ctx, "assign:" + rm, cid)
-    return {"rm": rm}
-
-
 class InvestorEdit(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    rm: str | None = None
+    model_config = {"extra":"forbid"}
 
 
 @app.patch("/clients/{cid}")
@@ -211,25 +297,23 @@ def edit_client(cid: str, payload: InvestorEdit, ctx=Depends(session)):
     row = client(ctx, cid)
     name = payload.name.strip()
     check(bool(name), 422, "Name required")
-    rm = payload.rm if payload.rm is not None else row["rm"]
-    check(user["role"] != "RM" or rm == row["rm"])
-    if rm != row["rm"]:
-        rm_exists(db, rm)
     info = read(row["data"])
-    info["name"], info["rm"] = name, rm
-    db.execute("UPDATE clients SET rm=?, data=? WHERE id=?", (rm, seal(info), cid))
+    info["name"] = name
+    info.pop("rm", None)
+    db.execute("UPDATE clients SET data=? WHERE id=?", (seal(info), cid))
+
+
     log(ctx, "client.update", cid)
     return {"id": cid}
 
 
 @app.get("/dashboard")
-def dashboard(branch: str | None = None, ctx=Depends(session)):
+def dashboard(ctx=Depends(session)):
     db, u = ctx
     rows = []
-    for c in db.execute(
-        "SELECT c.*,s.branch FROM clients c JOIN staff s ON c.rm=s.email WHERE (?!='RM' OR c.rm=?) AND (? IS NULL OR s.branch=?)",
-        (u["role"], u["email"], branch, branch),
-    ):
+    for c in db.execute("SELECT * FROM clients WHERE id NOT IN (SELECT id FROM archived)"):
+
+
         info = read(c["data"])
         latest = db.execute(
             "SELECT * FROM reviews WHERE client=? ORDER BY rowid DESC LIMIT 1",
@@ -242,8 +326,8 @@ def dashboard(branch: str | None = None, ctx=Depends(session)):
                 id=c["id"],
                 name=info["name"],
                 pan="******" + info["pan"][-4:],
-                branch=c["branch"],
-                rm=c["rm"],
+
+
                 review=latest["id"] if latest else None,
                 status=latest["status"] if latest else None,
                 total=data.get("total"),
@@ -289,7 +373,7 @@ def template_remove(name:str,ctx=Depends(session)):
 @app.put("/workspace/defaults")
 def default_save(p:workspace.Selection,ctx=Depends(session)):
     db,u=ctx
-    check(u["role"] in ("Admin","Management"))
+    check(u["role"] == "Admin")
     save_workspace_pref(db,"@defaults",p.model_dump())
     log(ctx,"workspace.defaults","management")
     return {"defaults":p.model_dump()}
@@ -303,7 +387,7 @@ def workspace_save(rid:str,p:workspace.Progress,ctx=Depends(session)):
     check(p.revision==previous["revision"],409,"Workspace changed on another device. Reopen the review.")
     updated=p.model_dump()
     updated["revision"]+=1
-    # The server, not an RM checkbox, determines whether an input changed.
+    # The server, not a checkbox, determines whether an input changed.
     updated["input_changed"]=previous["input_changed"]
     data["workspace"]=updated
     ctx[0].execute("UPDATE reviews SET data=? WHERE id=?",(seal(data),rid))
@@ -484,7 +568,7 @@ class Rating(BaseModel):
 
 @app.put("/research")
 def rate(p: Rating, ctx=Depends(session)):
-    check(ctx[1]["role"] != "RM")
+
     ctx[0].execute(
         "INSERT OR REPLACE INTO research VALUES(?,?)", (p.isin, seal(p.model_dump()))
     )
@@ -502,7 +586,7 @@ def research(ctx=Depends(session)):
 
 @app.get("/audit")
 def audit(ctx=Depends(session)):
-    check(ctx[1]["role"] != "RM")
+    check(ctx[1]["role"] == "Admin")
     return [
         dict(r)
         for r in ctx[0].execute("SELECT * FROM events ORDER BY seq DESC LIMIT 500")
@@ -511,33 +595,30 @@ def audit(ctx=Depends(session)):
 
 @app.get("/market/status")
 def market_status(ctx=Depends(session)):
-    return {"sources":market.status(ctx[0]),"can_refresh":ctx[1]["role"] in ("Admin","Management")}
+    return {"sources":market.status(ctx[0]),"can_refresh":ctx[1]["role"] == "Admin"}
 
 @app.post("/market/refresh")
-def refresh_market(kind: Literal["MF","SIF"],email=Depends(identity)):
-    # Do not hold a database write lock during the public download.
-    with closing(sqlite3.connect(path)) as db:
-        check(db.execute("SELECT 1 FROM staff WHERE email=? AND active=1 AND role IN ('Admin','Management')",(email,)).fetchone())
+def refresh_market(kind: Literal["MF","SIF"],ctx=Depends(session)):
+    db,staff=ctx
+
+
     try:
         raw=market.fetch(kind)
     except Exception:
         raise HTTPException(502,"AMFI download failed; previous validated data retained") from None
-    with closing(sqlite3.connect(path,timeout=10)) as db,db:
-        db.row_factory=sqlite3.Row
-        db.execute("PRAGMA foreign_keys=ON")
-        db.execute("BEGIN IMMEDIATE")
-        staff=db.execute("SELECT * FROM staff WHERE email=? AND active=1 AND role IN ('Admin','Management')",(email,)).fetchone()
-        check(staff)
-        try:bid=market.install(db,kind,raw)
-        except ValueError:
-            raise HTTPException(422,"AMFI validation failed; previous validated data retained") from None
-        log((db,staff),"market.refresh",str(bid))
-        return {"batch":bid,"sources":market.status(db)}
+    check(raw,502,"Empty market feed")
+
+
+    try:bid=market.install(db,kind,raw)
+    except ValueError:
+        raise HTTPException(422,"AMFI validation failed; previous validated data retained") from None
+    log((db,staff),"market.refresh",str(bid))
+    return {"batch":bid,"sources":market.status(db)}
 
 
 @app.post("/market/history")
 def upload_nav_history(kind:Literal["MF","SIF"],file:UploadFile,ctx=Depends(session)):
-    check(ctx[1]["role"] in ("Admin","Management"))
+    check(ctx[1]["role"] == "Admin")
     try:bid=market.install(ctx[0],kind,file.file.read(market.LIMIT+1),origin="AMFI text upload",historical=True)
     except ValueError:raise HTTPException(422,"Unsupported or invalid AMFI text export") from None
     log(ctx,"market.history",str(bid))
@@ -611,7 +692,7 @@ class MarketResolution(BaseModel):
 
 @app.post("/reviews/{rid}/market/resolve")
 def resolve_market(rid:str,p:MarketResolution,ctx=Depends(session)):
-    check(ctx[1]["role"] in ("Admin","Management"))
+    check(ctx[1]["role"] == "Admin")
     row=review(ctx,rid)
     check(row["version"]==p.version and row["status"]=="draft",409,"Stale or final review")
     data=read(row["data"]); result=data.get("market")
@@ -645,7 +726,7 @@ def benchmark_list(ctx=Depends(session)):
 @app.post("/performance/benchmarks")
 def benchmark_upload(file:UploadFile,name:str=Form(min_length=1,max_length=150),source:str=Form(min_length=5,max_length=500),
                      total_return_attested:Literal["yes"]=Form(),ctx=Depends(session)):
-    check(ctx[1]["role"] in ("Admin","Management"))
+    check(ctx[1]["role"] == "Admin")
     try:bid=performance.import_benchmark(ctx[0],name,source,file.file.read(performance.LIMIT+1))
     except ValueError:raise HTTPException(422,"Invalid benchmark CSV: use date,level and positive INR total-return index levels") from None
     log(ctx,"benchmark.import",str(bid))
@@ -679,7 +760,7 @@ def disclosures(ctx=Depends(session)):
 def upload_disclosure(file:UploadFile,nav_batch:int=Form(),code:str=Form(min_length=1,max_length=30),
                       day:date=Form(),source:str=Form(min_length=5,max_length=500),
                       exposure_attested:Literal["yes"]=Form(),ctx=Depends(session)):
-    check(ctx[1]["role"] in ("Admin","Management"))
+    check(ctx[1]["role"] == "Admin")
     try:bid=exposure.install(ctx[0],nav_batch,code,day,source,file.file.read(exposure.LIMIT+1))
     except ValueError as e:raise HTTPException(422,str(e)) from None
     log(ctx,"disclosure.import",str(bid))
@@ -705,7 +786,7 @@ def calculate_exposure(rid:str,p:ExposureSelection,ctx=Depends(session)):
 
 @app.get("/health/policies")
 def health_policies(ctx=Depends(session)):
-    return {"policies":health.policies(ctx[0]),"examples":health.DEFAULT,"can_publish":ctx[1]["role"] in ("Admin","Management")}
+    return {"policies":health.policies(ctx[0]),"examples":health.DEFAULT,"can_publish":ctx[1]["role"] == "Admin"}
 
 class HealthPolicy(BaseModel):
     name:str=Field(min_length=1,max_length=120)
@@ -715,7 +796,7 @@ class HealthPolicy(BaseModel):
 
 @app.post("/health/policies")
 def create_health_policy(p:HealthPolicy,ctx=Depends(session)):
-    check(ctx[1]["role"] in ("Admin","Management"))
+    check(ctx[1]["role"] == "Admin")
     try:pid=health.create(ctx[0],p.name,p.period,p.rules,ctx[1]["email"])
     except ValueError as e:raise HTTPException(422,str(e)) from None
     log(ctx,"health.policy.publish",str(pid))

@@ -85,8 +85,6 @@
       "id": 0,
       "name": "Demo Investor 01",
       "value": 90.0000185,
-      "branch": "Lucknow",
-      "rm": "RM 01",
       "date": "2026-12-26",
       "weights": [
         18,
@@ -297,8 +295,6 @@
       "id": 1,
       "name": "Demo Investor 02",
       "value": 119.9999999,
-      "branch": "Lucknow",
-      "rm": "RM 01",
       "date": "2027-01-09",
       "weights": [
         19,
@@ -509,8 +505,6 @@
       "id": 2,
       "name": "Demo Investor 03",
       "value": 99.9999935,
-      "branch": "Lucknow",
-      "rm": "RM 01",
       "date": "2026-12-30",
       "weights": [
         20,
@@ -721,8 +715,6 @@
       "id": 3,
       "name": "Demo Investor 04",
       "value": 125.0000037,
-      "branch": "Gorakhpur",
-      "rm": "RM 02",
       "date": "2027-01-12",
       "weights": [
         21,
@@ -933,8 +925,6 @@
       "id": 4,
       "name": "Demo Investor 05",
       "value": 150.000003,
-      "branch": "Gorakhpur",
-      "rm": "RM 02",
       "date": "2026-12-24",
       "weights": [
         22,
@@ -1145,8 +1135,6 @@
       "id": 5,
       "name": "Demo Investor 06",
       "value": 180.0000064,
-      "branch": "Gorakhpur",
-      "rm": "RM 02",
       "date": "2027-01-05",
       "weights": [
         23,

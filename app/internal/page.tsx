@@ -29,8 +29,8 @@ type Investor = {
   id: string;
   name: string;
   pan: string;
-  rm: string;
-  branch: string;
+
+
   total: string | null;
   next_review: string | null;
 };
@@ -104,9 +104,29 @@ export default function Internal() {
   const [finalStage,setFinalStage]=useState<Stage>("Overview");
   const [draftDirty,setDraftDirty]=useState(false);
   const w=report?.workspace??freshWorkspace(prefs.defaults);
-  const active=report?.status==="final"?finalStage:w.stage;
+  
   const has=(stage:Stage)=>!analysisByStage[stage]||enabled(w,analysisByStage[stage]!);
-  const manager=staffRole==="Admin"||staffRole==="Management";
+  const manager=staffRole==="Admin";
+  const [rights,setRights]=useState<string[]>([]);
+  const can=(key:string)=>rights.includes(key);
+  const active=report?.status==="final"||!can("review")?finalStage:w.stage;
+  const [account,setAccount]=useState("");
+  useEffect(()=>{
+    if(!token)return;
+    let last=Date.now(), sent=last;
+    function activity(){
+      const now=Date.now();
+      if(now-last>=1800000){location.reload();return}
+      last=now;
+      if(now-sent>60000){sent=now;void request("heartbeat",{}).catch(()=>location.reload())}
+    }
+    const events=["pointerdown","keydown","scroll","input"];
+    events.forEach(e=>window.addEventListener(e,activity,true));
+    const timer=setInterval(()=>{
+      if(Date.now()-last>=1800000)location.reload();
+    },1000);
+    return ()=>{clearInterval(timer);events.forEach(e=>window.removeEventListener(e,activity,true))}
+  },[token]);
   const [editing,setEditing]=useState<Investor|null>(null);
   const [clientSearch,setClientSearch]=useState("");
   const [clientScrollTarget,setClientScrollTarget]=useState("");
@@ -140,7 +160,12 @@ export default function Internal() {
     ).google.accounts.id;
     google.initialize({
       client_id: audience,
-      callback: (r) => login(r.credential),
+      callback: (r) => void run(async()=>{
+        const res=await fetch("/api/login",{method:"POST",headers:{Authorization:"Bearer "+r.credential},redirect:"error"});
+        const data=await res.json();
+        if(!res.ok)throw Error(data.detail||"Sign-in failed");
+        login(data.token);
+      }),
     });
     google.renderButton(button.current, { theme: "outline" });
   }, [ready, token]);
@@ -155,7 +180,8 @@ export default function Internal() {
       cache: "no-store",
       redirect: "error",
     });
-    if (!res.ok) throw Error((await res.json()).detail || "Request failed");
+    if(res.status===401)location.reload();
+    if (!res.ok) {const detail=(await res.json()).detail; throw Error(Array.isArray(detail)?detail[0]?.msg:detail||"Request failed")}
     return res.json();
   }
   const [busy,setBusy]=useState(false);
@@ -171,7 +197,7 @@ export default function Internal() {
   }
   async function saveProgress(next:WorkspaceState){
     if(!report)return;
-    if(report.status==="final"){setFinalStage(next.stage);return;}
+    if(!can("review")||report.status==="final"){setFinalStage(next.stage);return;}
     if(draftDirty)await saveDraft(report);
     const saved=await request("reviews/"+report.id+"/workspace",next,"PATCH");
     show(old=>old&&old.id===report.id?{...old,workspace:saved}:old);
@@ -207,7 +233,13 @@ export default function Internal() {
     else setClientScrollTarget("statement-upload");
   }
   async function refreshClients() {const data=await request("dashboard");setList(data.clients);setStaffRole(data.role);}
-  async function refresh(){await refreshClients();setPrefs(await request("workspace/preferences"));await refreshNav();}
+  async function refresh(){
+    const me=await request("me");
+    setAccount(me.email);setStaffRole(me.role);setRights(me.permissions);
+    if(me.permissions.includes("view")){
+      await refreshClients();setPrefs(await request("workspace/preferences"));await refreshNav();
+    }
+  }
   async function refreshNav(){
     const status=await request("market/status");
     setNavSources(status.sources);setRefreshAllowed(status.can_refresh);
@@ -232,7 +264,7 @@ export default function Internal() {
         <Group justify="space-between">
           <Title>V6 Portfolio 360</Title>
           {token && (
-            <Button onClick={() => location.reload()}>End session</Button>
+            <Group><Text>{account} · {manager?"Super Admin":"Employee"}</Text><Button onClick={()=>void run(async()=>{await request("logout",{});location.reload()})}>Sign out</Button></Group>
           )}
         </Group>
         {error && <Alert color="red">{error}</Alert>}
@@ -246,7 +278,11 @@ export default function Internal() {
           </>
         ) : (
           <>
-            <Paper p="lg" withBorder>
+            {manager&&<AccessPanel request={request} run={run}/>}
+            {can("research")&&<Ratings request={request} run={run} edit={can("rate")}/>}
+            {account&&!can("view")&&!can("research")&&<Alert>Contact the Super Admin to enable workspace access.</Alert>}
+            {can("view")&&<>
+            {can("edit")&&            <Paper p="lg" withBorder>
               <details id="add-investor" open>
                 <summary><strong>Add client</strong></summary>
                 <form
@@ -271,26 +307,26 @@ export default function Internal() {
                     label="PAN"
                     autoComplete="off"
                   />
-                  <TextInput
-                    required
-                    name="rm"
-                    label="Assigned RM email"
-                    type="email"
-                  />
+
+
+
+
+
+
                   <Button mt="sm" type="submit">
                     Create
                   </Button>
                 </form>
               </details>
-            </Paper>
+            </Paper>}
             <Paper withBorder p="lg"><Stack>
-              <Group justify="space-between"><Title order={3}>Client list</Title><Button variant="light" onClick={()=>downloadCsv([["Client","Masked PAN","RM","Branch","Portfolio value","Next review"],...list.map(c=>[c.name,c.pan,c.rm,c.branch,c.total,c.next_review])],"V6-client-list.csv")}>Download client list</Button></Group>
+              <Group justify="space-between"><Title order={3}>Client list</Title>{can("download")&&<Button variant="light" onClick={()=>void run(async()=>{const rows:Investor[]=await request("clients/export",{});downloadCsv([["Client","Masked PAN","Portfolio value","Next review"],...rows.map(c=>[c.name,c.pan,c.total,c.next_review])],"V6-client-list.csv")})}>Download client list</Button>}</Group>
               <TextInput placeholder="Search clients" value={clientSearch} onChange={e=>setClientSearch(e.currentTarget.value)}/>
-              <Table.ScrollContainer minWidth={560}><Table striped><Table.Thead><Table.Tr>{["Client","Branch / RM","Statement value","Actions"].map(h=><Table.Th key={h}>{h}</Table.Th>)}</Table.Tr></Table.Thead><Table.Tbody>{list.filter(c=>c.name.toLowerCase().includes(clientSearch.toLowerCase())).map(c=><Table.Tr key={c.id}>
-               <Table.Td><UnstyledButton aria-label={"Open portfolio for "+c.name} onClick={()=>void run(()=>openClient(c.id))} style={{color:"#245b98",fontWeight:600,textDecoration:"underline",textUnderlineOffset:3}}>{c.name}</UnstyledButton><Text size="xs" c="dimmed">{c.pan}</Text></Table.Td><Table.Td>{c.branch}<Text size="xs">{c.rm}</Text></Table.Td><Table.Td>{rupees(c.total)}</Table.Td><Table.Td><Group gap="xs"><Button size="xs" variant="light" onClick={()=>setEditing(c)}>Edit</Button><Button size="xs" onClick={()=>void run(async()=>{await load(c.id);setClientScrollTarget("statement-upload")})}>Upload / reviews</Button></Group></Table.Td>
+              <Table.ScrollContainer minWidth={560}><Table striped><Table.Thead><Table.Tr>{["Client","Statement value","Actions"].map(h=><Table.Th key={h}>{h}</Table.Th>)}</Table.Tr></Table.Thead><Table.Tbody>{list.filter(c=>c.name.toLowerCase().includes(clientSearch.toLowerCase())).map(c=><Table.Tr key={c.id}>
+               <Table.Td><UnstyledButton aria-label={"Open portfolio for "+c.name} onClick={()=>void run(()=>openClient(c.id))} style={{color:"#245b98",fontWeight:600,textDecoration:"underline",textUnderlineOffset:3}}>{c.name}</UnstyledButton><Text size="xs" c="dimmed">{c.pan}</Text></Table.Td><Table.Td>{rupees(c.total)}</Table.Td><Table.Td><Group gap="xs">{can("edit")&&<Button size="xs" variant="light" onClick={()=>setEditing(c)}>Edit</Button>}<Button size="xs" onClick={()=>void run(async()=>{await load(c.id);setClientScrollTarget("statement-upload")})}>Reviews</Button>{can("delete")&&<Button color="red" variant="subtle" onClick={()=>{if(confirm("Archive "+c.name+" and hide all reviews?"))void run(async()=>{await request("clients/"+c.id,{},"DELETE");setEditing(null);await load("");await refreshClients()})}}>Archive</Button>}</Group></Table.Td>
               </Table.Tr>)}</Table.Tbody></Table></Table.ScrollContainer>
               {list.length===0&&<Text c="dimmed">No clients registered. Use Add client above.</Text>}
-              {editing&&<form key={editing.id} onSubmit={e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));void run(async()=>{await request("clients/"+editing.id,data,"PATCH");setEditing(null);await refreshClients()})}}><Stack><Title order={4}>Edit client</Title><TextInput label="Client name" name="name" defaultValue={editing.name} required maxLength={120}/>{staffRole!=="RM"&&<TextInput label="Assigned RM email" name="rm" type="email" defaultValue={editing.rm} required/>}<Group><Button type="submit">Save changes</Button><Button variant="light" onClick={()=>setEditing(null)}>Cancel</Button></Group></Stack></form>}
+              {editing&&<form key={editing.id} onSubmit={e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));void run(async()=>{await request("clients/"+editing.id,data,"PATCH");setEditing(null);await refreshClients()})}}><Stack><Title order={4}>Edit client</Title><TextInput label="Client name" name="name" defaultValue={editing.name} required maxLength={120}/><Group><Button type="submit">Save changes</Button><Button variant="light" onClick={()=>setEditing(null)}>Cancel</Button></Group></Stack></form>}
             </Stack></Paper>
             <NativeSelect
               label="Investor"
@@ -315,7 +351,7 @@ export default function Internal() {
             {id && (
               <Paper withBorder p="lg" key={id} id="statement-upload">
                 <Stack>
-                  <Title order={3}>Upload statement</Title>
+                  {can("upload")&&<>                   <Title order={3}>Upload statement</Title>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -357,7 +393,7 @@ export default function Internal() {
                       />
                       <Button type="submit">Validate and import</Button>
                     </Stack>
-                  </form>
+                  </form></>}
                   <Group>
                     {history.map((r) => (
                       <Button
@@ -380,10 +416,10 @@ export default function Internal() {
                   <Group justify="space-between"><Title order={2}>{list.find(c=>c.id===id)?.name??"Client"} · {rupees(report.total)}</Title><Text c="dimmed">Statement {report.as_of}</Text></Group>
                   <WorkspaceNav state={{...w,stage:active}} change={next=>void run(()=>saveProgress(next))} readOnly={report.status==="final"} saving={draftDirty||busy}/>
                   <InputException state={w} missing={[...(has("Performance & risk")&&!report.performance?["Historical performance requires validated NAV history"]:[]),...(has("Overlap & exposure")&&!report.exposure?["Disclosure data required for look-through exposure"]:[]),...(has("Health score")&&!report.health?["Health score requires policy and inputs"]:[])]}/>
-                  {active==="Analysis selection"&&<AnalysisChooser state={w} change={next=>void run(()=>saveProgress(next))} prefs={prefs} manager={manager} locked={report.status==="final"} saveTemplate={t=>void run(()=>savePrefs(t))} removeTemplate={name=>void run(()=>deletePrefs(name))} setDefaults={t=>void run(()=>publishDefaults(t))}/>}
+                  {active==="Analysis selection"&&<AnalysisChooser state={w} change={next=>void run(()=>saveProgress(next))} prefs={prefs} manager={manager} locked={!can("review")||report.status==="final"} saveTemplate={t=>void run(()=>savePrefs(t))} removeTemplate={name=>void run(()=>deletePrefs(name))} setDefaults={t=>void run(()=>publishDefaults(t))}/>}
                   {active==="Alternatives"&&<Alert color="yellow">Replacement shortlist requires completed research and shortlist functionality. No alternatives are estimated.</Alert>}
                   {active==="Rebalance model"&&<Alert color="yellow">Rebalancing scenario and cost estimates are not yet available in the authenticated workflow.</Alert>}
-                  {active==="Statement"&&<Group><Text>Validated statement · {report.positions.length} holdings</Text><Button variant="light" onClick={()=>setClientScrollTarget("statement-upload")}>Upload revised statement</Button></Group>}
+                  {active==="Statement"&&<Group><Text>Validated statement · {report.positions.length} holdings</Text>{can("upload")&&<Button variant="light" onClick={()=>setClientScrollTarget("statement-upload")}>Upload revised statement</Button>}</Group>}
                   {(active==="Overview"||active==="Statement"||active==="Holdings")&&<>
 
                   <Text>
@@ -440,7 +476,7 @@ export default function Internal() {
                       {report.valuation.sip.months_without_recorded_sip.length>0&&<Text size="sm" c="dimmed">{report.valuation.sip.months_without_recorded_sip.length} months without recorded SIP between the first and last observed instalment.</Text>}
                     </Stack></Paper>}
                   </Stack>}
-                  {(active==="Statement"||active==="Holdings")&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
+                  {(active==="Statement"||active==="Holdings")&&can("review")&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>Match holdings to scheme master</Title>
                     <SimpleGrid cols={{base:1,sm:3}}>
                       <NativeSelect label="Mutual fund batch" value={mfBatch} onChange={e=>setMfBatch(e.target.value)} data={[{label:"None",value:""},...allBatches.filter(b=>b.kind==="MF").map(b=>({label:"#"+b.id+" · "+b.min_date+" – "+b.max_date,value:String(b.id)}))]}/>
@@ -454,7 +490,7 @@ export default function Internal() {
                     <Text size="sm">NAV date requested {report.market.target} · holdings as of {report.market.holding_date}</Text>
                     <Text size="sm" c="dimmed">{report.market.notice}</Text>
                     <Table.ScrollContainer minWidth={680}><Table data={{head:["Holding","Match status","AMFI plan / option","NAV (₹)","NAV date","Indicative value (₹)"],body:report.market.positions.map(p=>[p.scheme,p.status,p.name?(p.plan+" / "+p.option):"Review required",p.nav??"Unavailable",p.nav_date??"—",p.indicative_value??"Unavailable"])}}/></Table.ScrollContainer>
-                    {refreshAllowed&&report.status==="draft"&&report.market.positions.some(p=>["unmatched","ambiguous"].includes(p.status))&&<details>
+                    {refreshAllowed&&can("review")&&report.status==="draft"&&report.market.positions.some(p=>["unmatched","ambiguous"].includes(p.status))&&<details>
                       <summary>Resolve unmatched holding (management)</summary>
                       <Stack gap="xs" mt="sm">
                         <NativeSelect label="Holding" value={resolveIndex} onChange={e=>setResolveIndex(e.target.value)} data={[{label:"Select",value:""},...report.market.positions.filter(p=>["unmatched","ambiguous"].includes(p.status)).map(p=>({label:p.scheme,value:String(p.index)}))]}/>
@@ -468,14 +504,14 @@ export default function Internal() {
                     </details>}
                     <Text size="sm" c="dimmed">Original statement values remain unchanged.</Text>
                   </Stack></Paper>}
-                  {active==="Performance & risk"&&has(active)&&report.market&&report.valuation&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
+                  {active==="Performance & risk"&&has(active)&&report.market&&report.valuation&&can("review")&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>Calculate historical scheme performance</Title>
                     <Text size="sm" c="dimmed">Uses validated historical AMFI batches. Choose an appropriate total-return benchmark per scheme (optional). Benchmark import is restricted to management.</Text>
                     {report.valuation.scheme_groups.map((g,i)=><NativeSelect key={i} label={g.name} value={benchmarkChoice[String(i)]??String(report.performance?.groups[i]?.benchmark?.id??"")} onChange={e=>setBenchmarkChoice(old=>({...old,[String(i)]:e.target.value}))} data={[{value:"",label:"No benchmark"},...benchmarkBatches.map(b=>({value:String(b.id),label:b.name+" · "+b.min_date+" – "+b.max_date+" (#"+b.id+")"}))]}/>)}
                     <Button onClick={()=>run(async()=>{const chosen=Object.fromEntries(report.valuation!.scheme_groups.map((_,i)=>[String(i),benchmarkChoice[String(i)]??String(report.performance?.groups[i]?.benchmark?.id??"")]).filter(([,v])=>v).map(([k,v])=>[k,Number(v)]));const r=await request("reviews/"+report.id+"/performance",{version:report.version,benchmarks:chosen});show({...report,performance:r.performance,health:undefined,version:r.version});})}>Calculate & save performance</Button>
                   </Stack></Paper>}
                   {active==="Performance & risk"&&has(active)&&report.performance&&<PerformancePanel result={report.performance} selection={w.analysis}/>}
-                  {active==="Overlap & exposure"&&has(active)&&report.market&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
+                  {active==="Overlap & exposure"&&has(active)&&report.market&&can("review")&&report.status==="draft"&&<Paper p="md" withBorder><Stack gap="sm">
                     <Title order={4}>Calculate portfolio overlap & exposure</Title>
                     <Text size="sm" c="dimmed">Single disclosure date on or within 45 days before the statement. Unmatched schemes and missing underlying fund disclosures remain visible as incomplete coverage.</Text>
                     <TextInput type="date" label="Common disclosure date" max={report.as_of} value={disclosureDate||report.exposure?.disclosure_date||disclosures.find(d=>d.day<=report.as_of)?.day||""} onChange={e=>{setDisclosureDate(e.target.value);setDisclosureChoices({})}}/>
@@ -483,7 +519,7 @@ export default function Internal() {
                     <Button disabled={!(disclosureDate||report.exposure?.disclosure_date||disclosures.find(d=>d.day<=report.as_of)?.day)} onClick={()=>run(async()=>{const day=disclosureDate||report.exposure?.disclosure_date||disclosures.find(d=>d.day<=report.as_of)?.day;const choices=Object.fromEntries((report.exposure?.disclosure_date===day?(report.exposure?.groups??[]):[]).filter(g=>(g.choices?.length??0)>1).map(g=>[String(g.index),disclosureChoices[String(g.index)]??String(g.batch??"")]).filter(([,v])=>v).map(([k,v])=>[k,Number(v)]));const r=await request("reviews/"+report.id+"/exposure",{version:report.version,day,disclosures:choices});show({...report,exposure:r.exposure,health:undefined,version:r.version});})}>Calculate & save exposure</Button>
                   </Stack></Paper>}
                   {active==="Overlap & exposure"&&has(active)&&report.exposure&&<ExposurePanel result={report.exposure} selection={w.analysis}/>}
-                  {active==="Health score"&&has(active)&&report.valuation&&report.status==="draft"&&<Paper p="md" withBorder key={report.id+"health"+(report.health?.policy.id??"")}><Stack gap="sm"><Title order={4}>Calculate portfolio health</Title>
+                  {active==="Health score"&&has(active)&&report.valuation&&can("review")&&report.status==="draft"&&<Paper p="md" withBorder key={report.id+"health"+(report.health?.policy.id??"")}><Stack gap="sm"><Title order={4}>Calculate portfolio health</Title>
                     <Text size="sm" c="dimmed">Select an approved rubric. Performance must use the statement date; exposure uses the common disclosure date. Document an agreed net-equity band if available; no risk profile is inferred from the statement.</Text>
                     <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{const lo=String(f.get("min")??""),hi=String(f.get("max")??""),source=String(f.get("basis")??"").trim();if((lo||hi||source)&&!(lo&&hi&&source.length>=5))throw Error("Complete both equity limits and documented basis, or leave all blank");const r=await request("reviews/"+report.id+"/health",{version:report.version,policy_id:Number(f.get("policy")),risk_target:lo&&hi?{min_equity_pct:Number(lo),max_equity_pct:Number(hi),source}:null});show({...report,health:r.health,version:r.version});})}}>
                     <Stack gap="xs"><NativeSelect name="policy" label="Approved scoring policy" defaultValue={String(report.health?.policy.id??healthPolicies[0]?.id??"")} required data={[{label:"Select policy",value:""},...healthPolicies.map(p=>({label:"#"+p.id+" · "+p.name+" · "+p.period,value:String(p.id)}))]}/>
@@ -507,10 +543,10 @@ export default function Internal() {
                       {w.report_sections.includes("Scenario")&&<Text mt="sm">Scenario: Not calculated.</Text>}
                       <Text size="xs" mt="md">Mutual fund investments are subject to market risks, read all scheme related documents carefully.</Text>
                     </Paper>
-                    {report.status==="final"&&<Button variant="light" disabled={!w.report_sections.length} onClick={()=>window.print()}>Print / save review PDF</Button>}
+                    {can("download")&&report.status==="final"&&<Button variant="light" disabled={!w.report_sections.length} onClick={()=>void run(async()=>{await request("reviews/"+report.id+"/print",{});window.print()})}>Print / save review PDF</Button>}
                   </Stack>}
-                  {active==="Report"&&report.status==="final"&&<Button variant="light" onClick={()=>void run(async()=>{const res=await fetch("/api/reviews/"+report.id+"/holdings.csv",{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error"});if(!res.ok)throw Error("Download unavailable");downloadFile(await res.blob(),"V6-holdings.csv","text/csv")})}>Download final holdings CSV</Button>}
-                  {(active==="Report"||active==="Follow-up")&&(report.status === "draft" ? (
+                  {can("download")&&active==="Report"&&report.status==="final"&&<Button variant="light" onClick={()=>void run(async()=>{const res=await fetch("/api/reviews/"+report.id+"/holdings.csv",{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error"});if(!res.ok)throw Error("Download unavailable");downloadFile(await res.blob(),"V6-holdings.csv","text/csv")})}>Download final holdings CSV</Button>}
+                  {can("review")&&(active==="Report"||active==="Follow-up")&&(report.status === "draft" ? (
                     <>
                       <Textarea
                         label="Observations"
@@ -606,7 +642,9 @@ export default function Internal() {
                 </Stack>
               </Paper>
             )}
-            <SchemeMaster load={()=>request("market/master")}/>
+            </>}
+            {can("research")&&<SchemeMaster load={()=>request("market/master")}/>}
+            {manager&&<>
             <Paper p="lg" withBorder>
               <Stack gap="sm">
                 <Title order={3}>AMFI market data</Title>
@@ -641,10 +679,79 @@ export default function Internal() {
               <Text size="sm" c="dimmed">Published management rubrics are immutable. New versions never change saved reviews.</Text>
               {healthPolicies.length===0?<Text size="sm" c="dimmed">No policy approved yet.</Text>:<Text size="sm">Latest policy #{healthPolicies[0].id} · {healthPolicies[0].name} · {healthPolicies[0].period}</Text>}
               {canPublishHealth&&<details><summary>Configure and publish a policy</summary><PolicyEditor examples={healthExample} publish={p=>void run(async()=>{await request("health/policies",p);const hp=await request("health/policies");setHealthPolicies(hp.policies)})}/></details>}
-            </Stack></Paper>
+            </Stack></Paper></>}
           </>
         )}
       </Stack>
     </Container>
   );
+}
+type Services={
+  request:(path:string,body?:object,method?:string)=>Promise<any>;
+  run:(fn:()=>Promise<void>)=>Promise<void>;
+};
+type Member={email:string;active:boolean;permissions:string[]};
+type EventRow={seq:number;actor:string;action:string;target:string;at:string};
+const grants:Record<string,string>={
+  view:"View all portfolios",edit:"Add and edit clients",upload:"Upload statements",
+  review:"Conduct reviews",download:"Download and print",research:"Read research",
+  rate:"Change ratings",delete:"Archive clients"
+};
+function AccessPanel({request,run}:Services){
+  const [members,setMembers]=useState<Member[]>([]);
+  const [events,setEvents]=useState<EventRow[]>([]);
+  const [filter,setFilter]=useState("");
+  async function refresh(){
+    setMembers(await request("staff"));
+    setEvents(await request("audit"));
+  }
+  return <Paper withBorder p="lg"><Stack>
+    <Group justify="space-between"><Title order={3}>Employee access</Title>
+      <Button variant="light" onClick={()=>void run(refresh)}>Load requests & activity</Button></Group>
+    <Text size="sm">Employees appear here after their first Google sign-in. Saving changes signs the employee out.</Text>
+    {members.map(m=><details key={JSON.stringify(m)}>
+      <summary>{m.email} · {m.active?"Active":"Awaiting approval or inactive"}</summary>
+      <form onSubmit={e=>{
+        e.preventDefault();
+        const permissions=new FormData(e.currentTarget).getAll("grant").map(String);
+        const active=(e.nativeEvent as SubmitEvent).submitter?.getAttribute("value")==="approve";
+        void run(async()=>{
+          await request("staff",{email:m.email,active,permissions},"PUT");
+          await refresh();
+        })
+      }}>
+      <SimpleGrid cols={{base:1,sm:2}} my="md">{Object.entries(grants).map(([key,label])=>
+        <label key={key}><input type="checkbox" name="grant" value={key} defaultChecked={m.permissions.includes(key)}/> {label}</label>)}</SimpleGrid>
+      <Group><Button type="submit" value="approve">{m.active?"Save permissions":"Approve employee"}</Button>
+      {m.active&&<Button type="submit" value="disable" color="red" variant="light">Deactivate</Button>}</Group>
+      </form>
+    </details>)}
+    <details><summary>Activity log · latest 500 events</summary>
+      <TextInput label="Search employee, action or record" value={filter} onChange={e=>setFilter(e.currentTarget.value)}/>
+      <Table.ScrollContainer minWidth={600}><Table striped><Table.Thead><Table.Tr>
+        {["Time (IST)","Employee","Action","Record"].map(t=><Table.Th key={t}>{t}</Table.Th>)}
+      </Table.Tr></Table.Thead><Table.Tbody>
+        {events.filter(e=>JSON.stringify(e).toLowerCase().includes(filter.toLowerCase())).map(e=><Table.Tr key={e.seq}>
+          <Table.Td>{new Date(e.at.replace(" ","T")+"Z").toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}</Table.Td>
+          <Table.Td>{e.actor}</Table.Td><Table.Td>{e.action}</Table.Td><Table.Td>{e.target}</Table.Td>
+        </Table.Tr>)}
+      </Table.Tbody></Table></Table.ScrollContainer>
+    </details>
+  </Stack></Paper>
+}
+function Ratings({request,run,edit}:Services & {edit:boolean}){
+  const [rows,setRows]=useState<{isin:string;rank:number;status:string;rationale:string}[]>([]);
+  async function reload(){setRows(await request("research"))}
+  return <Paper withBorder p="lg"><Stack>
+    <Group justify="space-between"><Title order={3}>Scheme research</Title><Button variant="light" onClick={()=>void run(reload)}>Load ratings</Button></Group>
+    {edit&&<details><summary>Update rating</summary><form onSubmit={e=>{
+      e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));
+      void run(async()=>{await request("research",data,"PUT");await reload()})
+    }}><Stack><TextInput label="ISIN" required name="isin" maxLength={12}/>
+      <NativeSelect label="Status" name="status" data={["Approved","Watchlist","Restricted"]}/>
+      <TextInput label="Rank" type="number" min={1} max={100} name="rank" required/>
+      <Textarea label="Reason" name="rationale" required maxLength={500}/>
+      <Button type="submit">Save rating</Button></Stack></form></details>}
+    {rows.map(r=><Text key={r.isin}>{r.isin} · {r.status} · Rank {r.rank} · {r.rationale}</Text>)}
+  </Stack></Paper>
 }

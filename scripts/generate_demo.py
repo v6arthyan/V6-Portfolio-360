@@ -43,7 +43,7 @@ for i,capital in enumerate([90,120,100,125,150,180]):
  valuation=compute(dict(as_of='2026-12-29',total=str(total),positions=holdings,market=market))
  # Publish only selected illustrative output; no synthetic historic NAV or return
  # is attributed to actual schemes. Retain lots for preview comparison.
- clients.append(dict(id=i,name=f'Demo Investor {i+1:02}',value=float(total/100000),branch='Lucknow' if i<3 else 'Gorakhpur',rm='RM 01' if i<3 else 'RM 02',
+ clients.append(dict(id=i,name=f'Demo Investor {i+1:02}',value=float(total/100000),
     date=['2026-12-26','2027-01-09','2026-12-30','2027-01-12','2026-12-24','2027-01-05'][i],
     weights=w,holdings=[dict(units=p['units'],value=p['value'],cost=l['remaining_cost'],gain=l['unrealised_gain'],lots=l['fifo_lots']) for p,l in zip(holdings,valuation['holdings'])],
     valuation={k:valuation[k] for k in ('scheme_groups','fifo_remaining_cost','realised_gain','unrealised_gain','net_external_contributions','sip','ledger_coverage')}))
