@@ -79,7 +79,7 @@ test('M02 Cloudflare permissions, Google verification, audit, replay protection 
     async function signed(email,{hd='vsix.co.in',aud=env.GOOGLE_CLIENT_ID}={}){
       const now=Math.floor(Date.now()/1000);
       const head=base64url(JSON.stringify({alg:'RS256',kid:'test-key',typ:'JWT'}));
-      const payload=base64url(JSON.stringify({iss:'https://accounts.google.com',aud,hd,email,email_verified:true,sub:'test-sub',iat:now,exp:now+3600}));
+      const payload=base64url(JSON.stringify({iss:'https://accounts.google.com',aud,hd,email,email_verified:true,sub:'test-sub',jti:crypto.randomUUID(),iat:now,exp:now+3600}));
       const message=head+'.'+payload;
       const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',rsa.privateKey,new TextEncoder().encode(message));
       return message+'.'+Buffer.from(signature).toString('base64url');
@@ -108,7 +108,7 @@ test('M02 Cloudflare permissions, Google verification, audit, replay protection 
     assert.equal(staff.length,1);assert.equal(staff[0].active,false);
     assert.equal((await handle('/api/staff/employee%40vsix.co.in',{method:'PUT',cookie:adminCookie,body:{active:true,permissions:['edit']}})).status,422,'edit requires view');
     assert.equal((await handle('/api/staff/employee%40vsix.co.in',{method:'PUT',cookie:adminCookie,body:{active:true,permissions:['view']}})).status,200,'superadmin approval');
-    const employeeLogin=await handle('/api/login',{method:'POST',body:{credential:await signed('employee@vsix.co.in')}});
+    const employeeLogin=await handle('/api/login',{method:'POST',body:{credential:employeeJWT}});
     assert.equal(employeeLogin.status,200);
     const employeeCookie=cookie(employeeLogin);
     assert.equal((await handle('/api/check?right=view',{cookie:employeeCookie})).status,200);
