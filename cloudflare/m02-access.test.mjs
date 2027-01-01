@@ -84,7 +84,19 @@ test('M02 Cloudflare permissions, Google verification, audit, replay protection 
       const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',rsa.privateKey,new TextEncoder().encode(message));
       return message+'.'+Buffer.from(signature).toString('base64url');
     }
+    const proxied=[];
+    env.DEMO={fetch:async req=>{
+      const uri=new URL(req.url);
+      proxied.push({path:uri.pathname,hasCookie:!!req.headers.get('Cookie')});
+      if(uri.pathname.endsWith('.js'))return new Response('console.log("synthetic asset")',{headers:{'Content-Type':'application/javascript'}});
+      return new Response('<!doctype html><html><body><main>SYNTHETIC_DASHBOARD</main></body></html>',{headers:{'Content-Type':'text/html'}});
+    }};
     const handle=(path,options)=>worker.fetch(request(path,options),env);
+    assert.equal((await handle('/')).status,200,'anonymous visitor sees Google sign-in portal');
+    assert.equal((await handle('/dashboard')).status,303,'anonymous dashboard access redirects to login');
+    assert.equal((await handle('/_next/static/demo.js')).status,303,'anonymous static assets require a session');
+    assert.equal((await handle('/admin')).status,200,'staff portal page remains available');
+    assert.equal(proxied.length,0,'unauthenticated visitors never reach the dashboard service');
     assert.equal((await handle('/api/me')).status,401,'unauthenticated denied');
     assert.equal((await handle('/api/staff')).status,401,'admin endpoint rejects unauthenticated');
     assert.equal((await handle('/api/login',{method:'POST',body:{credential:'bad'},origin:'https://evil.test'})).status,403,'CSRF origin blocked');
@@ -97,6 +109,14 @@ test('M02 Cloudflare permissions, Google verification, audit, replay protection 
     assert.match(adminLogin.headers.get('Set-Cookie'),/HttpOnly; SameSite=Strict/);
     const adminCookie=cookie(adminLogin);
     assert.equal((await handle('/api/login',{method:'POST',body:{credential:adminJWT}})).status,401,'Google ID token single use');
+    const dashboard=await handle('/',{cookie:adminCookie});
+    assert.equal(dashboard.status,200,'admin can load dashboard after Google sign-in');
+    assert.match(await dashboard.text(),/SYNTHETIC_DASHBOARD/);
+    assert.match(dashboard.headers.get('Cache-Control'),/private/,'never cache authenticated dashboard');
+    assert.equal((await handle('/_next/static/app.js',{cookie:adminCookie})).status,200,'dashboard assets served through same origin');
+    assert.equal((await handle('/dashboard/example',{cookie:adminCookie})).status,200);
+    assert.ok(proxied.some(x=>x.path==='/example'));
+    assert.ok(proxied.every(x=>!x.hasCookie),'never pass auth cookies to the sample service');
     const me=await(await handle('/api/me',{cookie:adminCookie})).json();
     assert.equal(me.role,'Admin');
     assert.deepEqual(me.permissions,RIGHTS);
@@ -111,12 +131,17 @@ test('M02 Cloudflare permissions, Google verification, audit, replay protection 
     const employeeLogin=await handle('/api/login',{method:'POST',body:{credential:employeeJWT}});
     assert.equal(employeeLogin.status,200);
     const employeeCookie=cookie(employeeLogin);
+    assert.equal((await handle('/',{cookie:employeeCookie})).status,200,'approved view-only employee can access preview');
     assert.equal((await handle('/api/check?right=view',{cookie:employeeCookie})).status,200);
     assert.equal((await handle('/api/check?right=delete',{cookie:employeeCookie})).status,403);
     assert.equal((await handle('/api/audit',{cookie:employeeCookie})).status,403,'audit admin only');
     assert.equal((await handle('/api/staff/employee%40vsix.co.in',{method:'PUT',cookie:employeeCookie,body:{active:true,permissions:RIGHTS}})).status,403,'employee cannot elevate');
     assert.equal((await handle('/api/staff/employee%40vsix.co.in',{method:'PUT',cookie:adminCookie,body:{active:false,permissions:['view']}})).status,200);
     assert.equal((await handle('/api/me',{cookie:employeeCookie})).status,401,'deactivated session revoked');
+    assert.equal(proxied.every(x=>!x.hasCookie),true,'downstream never receives session cookie');
+    const seen=proxied.length;
+    await handle('/dashboard',{cookie:employeeCookie});
+    assert.equal(proxied.length,seen,'deactivated employee cannot reach sample Worker');
     const entries=await(await handle('/api/audit',{cookie:adminCookie})).json();
     assert.ok(entries.some(x=>x.action==='staff.deactivate'));
     assert.ok(entries.some(x=>x.action==='login.pending'));
